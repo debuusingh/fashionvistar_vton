@@ -284,6 +284,17 @@ function startStatus() {
 //     generateBtn.innerText = "Generate Virtual Try-On";
 //     generateBtn.disabled  = false;
 // }
+const ERROR_MESSAGES = {
+    NO_IMAGE: "Please upload a photo first.",
+    INVALID_IMAGE: "Please upload a JPG, PNG or WEBP photo.",
+    DEFAULT_IMAGE_NOT_FOUND: "Default model photo is missing on the server.",
+    NO_SHIRT: "Please select an outfit first.",
+    CLOTH_NOT_FOUND: "This outfit image is missing on the server.",
+    BACKEND_FAILED: "The try-on server is not responding. Please try again in a minute.",
+    IMAGE_DOWNLOAD_FAILED: "The result was generated but could not be downloaded. Please try again.",
+    NOT_AN_IMAGE: "The try-on server returned an invalid image. Please try again.",
+};
+
 async function generateTryOn() {
     const file = photoInput.files[0];
 
@@ -301,40 +312,42 @@ async function generateTryOn() {
     if (file) {
         form.append("image", file);
     } else {
-        form.append("default_image", userImage.src.split("/").pop());
+        // Always send the default model for the current gender
+        // (userImage may already be showing a previous result)
+        form.append("default_image", isWomen ? "default_girl.jpg" : "elon-musk.jpg");
     }
 
     form.append("shirt", selectedShirt);
     form.append("gender", isWomen ? "female" : "male");
 
     try {
-        const response = await fetch("upload.php", {
-            method: "POST",
-            body: form
+        const response = await fetch("upload.php", { method: "POST", body: form });
+        const text = await response.text();
+
+        let result;
+        try {
+            result = JSON.parse(text);
+        } catch (e) {
+            console.error("upload.php returned non-JSON:", text);
+            throw new Error("Unexpected server response.");
+        }
+
+        if (!result.success || !result.image_url) {
+            throw new Error(ERROR_MESSAGES[result.error] || result.error || "Generation failed.");
+        }
+
+        // Wait for the saved image to load before swapping it in
+        await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = resolve;
+            img.onerror = () => reject(new Error("Could not load the generated image."));
+            img.src = result.image_url;
         });
-
-        if (!response.ok) {
-            throw new Error("Server Error");
-        }
-
-        const result = await response.json();
-
-        console.log(result);
-
-        if (result.success) {
-            console.log('chal gya, ',result.success)
-            console.log(document.getElementById("userImage"));
-
-            // Display generated image
-            userImage.src = result.image_url + "?t=" + Date.now();
-            console.log(userImage.src);
-        } else {
-            alert(result.error || "Generation failed.");
-        }
+        userImage.src = result.image_url;
 
     } catch (error) {
         console.error(error);
-        alert("Error generating image.");
+        alert(error.message || "Error generating image.");
     } finally {
         hideLoader();
         generateBtn.innerText = "Generate Virtual Try-On";
