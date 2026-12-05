@@ -7,6 +7,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 """
 
 import logging
+import os
+from contextlib import asynccontextmanager
 
 import pymysql
 from fastapi import FastAPI, Request
@@ -22,10 +24,40 @@ from app.routers import affiliate, auth, catalog
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("fashionvistar")
 
+def run_startup_migrations() -> None:
+    """
+    Bring the database up to date every time the API starts, so it works on
+    hosts where no build command or shell is available (e.g. Render's free
+    plan). Both steps are safe to repeat: migrate only adds/widens, and the
+    seed only runs on a database that was never seeded. A failure is logged
+    and the API still starts, so /health can report what is wrong.
+    Set AUTO_MIGRATE=0 to turn this off.
+    """
+    if os.getenv("AUTO_MIGRATE", "1") == "0":
+        return
+    from scripts import manage
+
+    try:
+        manage.migrate()
+        if manage.already_seeded():
+            logger.info("Startup: database already seeded")
+        else:
+            manage.seed(include_myntra=True)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - migrate exits with a message on bad data
+        logger.error("Startup migration failed: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    run_startup_migrations()
+    yield
+
+
 app = FastAPI(
     title="FashionVistar API",
     version=__version__,
     description="Catalog, try-on models, auth and affiliate redirects for FashionVistar.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

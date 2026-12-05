@@ -94,3 +94,33 @@ def test_seed_if_needed_leaves_existing_data_alone(client, db_cursor, capsys):
         assert client.get("/products/FV-M1").json()["price"] == 777
     finally:
         db_cursor.execute("UPDATE products SET price = 899 WHERE product_id = 'FV-M1'")
+
+
+def test_api_startup_migrates_and_seeds_an_empty_database(client):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from tests.conftest import drop_all_tables
+
+    drop_all_tables()
+    try:
+        with TestClient(app) as started:  # runs the startup hook
+            r = started.get("/products", params={"category": "men", "tryon": "true"})
+            assert r.status_code == 200 and r.json()["pagination"]["total"] == 7
+            assert started.get("/tryon-models").json()["data"]
+    finally:
+        drop_all_tables()
+        manage.migrate()
+        manage.seed(include_myntra=True)
+
+
+def test_startup_survives_an_unreachable_database(monkeypatch, caplog):
+    import app.main as main
+    from scripts import manage as m
+
+    def boom():
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(m, "migrate", boom)
+    main.run_startup_migrations()
+    assert "Startup migration failed: no database" in caplog.text
