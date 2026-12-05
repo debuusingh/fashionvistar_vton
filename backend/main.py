@@ -1,5 +1,3 @@
-from fileinput import filename
-
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
 from fastapi.responses import JSONResponse
 import uuid, os, shutil, json, asyncio
@@ -36,11 +34,16 @@ async def run_comfyui_and_upload(person_path: str, cloth_path: str, request_id: 
             print(datetime.now(), f"Prompt {prompt_id} for request {request_id}")
 
             # Wait for completion (same polling)
+            # Give up after ~4.5 minutes so the website gets an answer
+            # before its own 300 s limit.
+            deadline = asyncio.get_running_loop().time() + 270
             while True:
                 history = await client.get(f"{COMFYUI}/history/{prompt_id}")
                 history_json = history.json()
                 if prompt_id in history_json:
                     break
+                if asyncio.get_running_loop().time() > deadline:
+                    raise Exception(f"ComfyUI timed out on prompt {prompt_id}")
                 await asyncio.sleep(0.5)
 
             outputs = history_json[prompt_id]["outputs"]
@@ -83,8 +86,12 @@ async def run_comfyui_and_upload(person_path: str, cloth_path: str, request_id: 
 async def tryon(
     background_tasks: BackgroundTasks,
     person: UploadFile = File(...),
-    shirt: str = Form(...),
-    gender: str = Form(...)
+    gender: str = Form(...),
+    # New: the website sends the outfit photo itself (it comes from the catalog API).
+    cloth: UploadFile | None = File(None),
+    product_id: str | None = Form(None),
+    # Old: name of a file in this repo's assets folder. Kept for older clients.
+    shirt: str | None = Form(None),
 ):
     request_id = str(uuid.uuid4())
 
@@ -94,21 +101,27 @@ async def tryon(
     with open(person_path, "wb") as f:
         shutil.copyfileobj(person.file, f)
 
-    # Determine cloth image path
-    if gender.lower() == "female":
-        cloth_source = os.path.join(BASE_DIR, "assets/women", shirt)
-    else:
-        cloth_source = os.path.join(BASE_DIR, "assets/man", shirt)
-
     cloth_filename = f"cloth_{request_id}.png"
     cloth_path = os.path.join(INPUT_DIR, cloth_filename)
-    shutil.copy(cloth_source, cloth_path)
+    if cloth is not None:
+        with open(cloth_path, "wb") as f:
+            shutil.copyfileobj(cloth.file, f)
+    elif shirt:
+        folder = "assets/women" if gender.lower() == "female" else "assets/man"
+        cloth_source = os.path.join(BASE_DIR, folder, os.path.basename(shirt))
+        if not os.path.isfile(cloth_source):
+            return JSONResponse(status_code=400, content={"error": "CLOTH_NOT_FOUND"})
+        shutil.copy(cloth_source, cloth_path)
+    else:
+        return JSONResponse(status_code=400, content={"error": "NO_PRODUCT"})
 
     # Start background task
     # background_tasks.add_task(run_comfyui_and_upload, person_path, cloth_path, request_id)
 
     # return JSONResponse(content={"request_id": request_id})
     image_name = await run_comfyui_and_upload(person_path, cloth_path,request_id)
+    if not image_name:
+        return JSONResponse(status_code=502, content={"error": "GENERATION_FAILED"})
     image_url =  f"https://lustiness-patriarch-figure.ngrok-free.dev/comfy-output/{image_name}"
 
     
