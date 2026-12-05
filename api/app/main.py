@@ -1,0 +1,71 @@
+"""
+FashionVistar API.
+
+    uvicorn app.main:app --reload
+
+Interactive docs: http://127.0.0.1:8000/docs
+"""
+
+import logging
+
+import pymysql
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app import __version__
+from app.config import settings
+from app.db import get_db
+from app.routers import affiliate, auth, catalog
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("fashionvistar")
+
+app = FastAPI(
+    title="FashionVistar API",
+    version=__version__,
+    description="Catalog, try-on models, auth and affiliate redirects for FashionVistar.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=settings.cors_origins != ["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["*"],
+)
+
+app.include_router(catalog.router)
+app.include_router(auth.router)
+app.include_router(affiliate.router)
+
+# Product and model photos that live with the API (paths stored in the DB
+# like "products/men/shirt1.jpg" are served from here).
+settings.media_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
+
+
+@app.exception_handler(pymysql.err.OperationalError)
+async def database_unavailable(request: Request, exc: pymysql.err.OperationalError):
+    logger.error("Database unavailable on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=503, content={"detail": "Database is unavailable, please try again shortly"})
+
+
+@app.get("/", tags=["health"], summary="Service info")
+def root():
+    return {"status": "ok", "message": "FashionVistar API is running", "version": __version__, "docs": "/docs"}
+
+
+@app.get("/health", tags=["health"], summary="Liveness and database check")
+def health():
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT 1 AS ok")
+            cur.fetchone()
+        database = "ok"
+    except Exception as exc:  # noqa: BLE001 - report any DB failure as unhealthy
+        logger.warning("Health check DB failure: %s", exc)
+        database = "unavailable"
+    status = 200 if database == "ok" else 503
+    return JSONResponse(status_code=status, content={"status": "ok" if status == 200 else "degraded", "database": database})
