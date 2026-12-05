@@ -33,6 +33,10 @@ def list_products(
     size: str | None = None,
     q: str | None = Query(None, description="Free-text search over name, brand and type"),
     tryon: bool | None = Query(None, description="Only products that can be used for virtual try-on"),
+    gender: Literal["men", "women"] | None = Query(
+        None, description="Men or women section (from the category, else the product name)"
+    ),
+    has_image: bool | None = Query(None, description="Only products that have a photo"),
     in_stock: bool | None = None,
     sort: str | None = SortParam,
     base: str = Depends(base_url),
@@ -46,6 +50,8 @@ def list_products(
         q=q,
         tryon=tryon,
         in_stock=in_stock,
+        gender=gender,
+        has_image=has_image,
     )
     return repo.list_products(flt, sort, page, limit, base)
 

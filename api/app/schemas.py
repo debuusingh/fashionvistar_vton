@@ -16,6 +16,7 @@ class Product(BaseModel):
     product_id: str
     name: str
     type: str | None
+    gender: str
     brand: str
     category: str | None
     category_slug: str | None

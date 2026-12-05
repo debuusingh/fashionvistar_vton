@@ -394,7 +394,10 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def seed(include_myntra: bool) -> None:
+def seed(include_myntra: bool, include_demo: bool = True) -> None:
+    """include_demo: also load the 18 demo outfits (FV-M1.., FV-W1..) that
+    used to be hardcoded in the website. Tests use them; the live site hides
+    them (see hide_demo_products) and shows the owner's own products."""
     data = json.loads((SEED_DIR / "catalog.json").read_text(encoding="utf-8"))
     conn = connect()
     try:
@@ -425,9 +428,10 @@ def seed(include_myntra: bool) -> None:
                     (m["gender"], m["name"], m["image"], int(m.get("is_default", False))),
                 )
 
-            for i, p in enumerate(data["products"]):
+            demo = data["products"] if include_demo else []
+            for i, p in enumerate(demo):
                 _upsert_product(cur, p, brand_ids[p["brand"]], _category_id(cur, p["category"]), i)
-            count = len(data["products"])
+            count = len(demo)
         # The site's own catalog is saved on its own, so a problem with an
         # optional Myntra item below can never undo it.
         conn.commit()
@@ -461,23 +465,29 @@ def seed(include_myntra: bool) -> None:
 
 
 def already_seeded() -> bool:
-    """True when the try-on models exist and every catalog product has its photo."""
-    ids = [p["product_id"] for p in json.loads((SEED_DIR / "catalog.json").read_text(encoding="utf-8"))["products"]]
+    """True once the try-on models (always part of the seed) exist."""
     conn = connect()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS n FROM tryon_models")
-            if cur.fetchone()["n"] == 0:
-                return False
-            placeholders = ", ".join(["%s"] * len(ids))
-            cur.execute(
-                f"SELECT COUNT(DISTINCT product_id) AS n FROM products_image "
-                f"WHERE is_primary = 1 AND product_id IN ({placeholders})",
-                ids,
-            )
-            return cur.fetchone()["n"] == len(ids)
+            return cur.fetchone()["n"] > 0
     finally:
         conn.close()
+
+
+def hide_demo_products() -> int:
+    """Hide the demo outfits (FV-...) so the site shows only the owner's products."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE products SET is_active = 0 WHERE product_id LIKE 'FV-%' AND is_active = 1")
+            hidden = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    if hidden:
+        print(f"  hid {hidden} demo products")
+    return hidden
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -486,6 +496,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("migrate", help="create missing tables and columns")
     seed_cmd = sub.add_parser("seed", help="load seed data")
     seed_cmd.add_argument("--myntra", action="store_true", help="also load the scraped Myntra inventory")
+    seed_cmd.add_argument("--demo", action="store_true", help="also load the 18 demo outfits (FV-M1..)")
     seed_cmd.add_argument(
         "--if-needed",
         action="store_true",
@@ -500,7 +511,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.if_needed and already_seeded():
             print("seed: already seeded, leaving data as it is")
             return
-        seed(args.myntra)
+        seed(args.myntra, include_demo=args.demo)
 
 
 if __name__ == "__main__":

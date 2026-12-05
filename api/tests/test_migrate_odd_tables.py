@@ -26,9 +26,8 @@ def test_seed_survives_odd_legacy_child_tables(client):
         conn.close()
 
     try:
-        from app.main import run_startup_migrations
-
-        run_startup_migrations()
+        manage.migrate()
+        manage.seed(include_myntra=True)
         men = client.get("/products", params={"category": "men", "tryon": "true"}).json()["data"]
         assert len(men) == 7 and all(p["image_url"] for p in men)
         assert client.get("/products/37014679").json()["sizes"] == ["Onesize"]

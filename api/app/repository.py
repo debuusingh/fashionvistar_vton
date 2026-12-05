@@ -29,8 +29,24 @@ _FROM = """
     LEFT JOIN categories pc ON pc.category_id = c.parent_category_id
 """
 
-_SELECT = """
+# Men / women section of a product. Uses the category (or its parent) first,
+# then the product name ("... Women Floral Printed ..."), and falls back to
+# women. "women" is checked first because it contains "men".
+_GENDER = r"""
+    CASE
+        WHEN LOWER(CONCAT_WS(' ', pc.slug, pc.name, c.slug, c.name)) REGEXP 'women|woman|female|girl|ladies'
+            THEN 'women'
+        WHEN LOWER(CONCAT_WS(' ', pc.slug, pc.name, c.slug, c.name)) REGEXP '(^|[^a-z])(men|mens|man|male|boy|boys)([^a-z]|$)'
+            THEN 'men'
+        WHEN LOWER(p.name) REGEXP 'women|woman|girl|ladies' THEN 'women'
+        WHEN LOWER(p.name) REGEXP '(^|[^a-z])(men|mens|man|boy|boys)([^a-z]|$)' THEN 'men'
+        ELSE 'women'
+    END
+"""
+
+_SELECT = f"""
     SELECT
+        {_GENDER} AS gender,
         p.product_id, p.name, p.product_type, b.name AS brand, b.slug AS brand_slug,
         c.name AS category, c.slug AS category_slug,
         p.price, p.mrp, p.discount_percent, p.rating, p.rating_count,
@@ -59,6 +75,8 @@ class ProductFilter:
     tryon: bool | None = None
     in_stock: bool | None = None
     product_id: str | None = None
+    gender: str | None = None
+    has_image: bool | None = None
 
     def build(self) -> tuple[str, dict[str, Any]]:
         where = ["p.is_active = 1", "b.is_active = 1"]
@@ -96,6 +114,11 @@ class ProductFilter:
         if self.tryon is not None:
             where.append("p.tryon_supported = %(tryon)s")
             params["tryon"] = int(self.tryon)
+        if self.gender:
+            where.append(f"({_GENDER}) = %(gender)s")
+            params["gender"] = self.gender
+        if self.has_image:
+            where.append("EXISTS (SELECT 1 FROM products_image hi WHERE hi.product_id = p.product_id)")
         if self.in_stock is not None:
             where.append("p.in_stock = %(in_stock)s")
             params["in_stock"] = int(self.in_stock)
@@ -115,6 +138,7 @@ def format_product(row: dict, base: str) -> dict:
         "product_id": row["product_id"],
         "name": row["name"],
         "type": row["product_type"],
+        "gender": row["gender"],
         "brand": row["brand"],
         "category": row["category"],
         "category_slug": row["category_slug"],
