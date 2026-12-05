@@ -124,3 +124,51 @@ def test_startup_survives_an_unreachable_database(monkeypatch, caplog):
     monkeypatch.setattr(m, "migrate", boom)
     main.run_startup_migrations()
     assert "Startup migration failed: no database" in caplog.text
+
+
+def test_int_product_id_in_image_table_is_repaired(client):
+    """Live bug (Dec 2026): products_image.product_id was INT, so every site
+    product's photo was stored as product 0 and all cards showed one photo."""
+    from tests.conftest import drop_all_tables
+
+    drop_all_tables()
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'")  # Hostinger-style, not strict
+            for ddl in LEGACY_TABLES:
+                cur.execute(ddl)
+            cur.execute("CREATE TABLE products_image (id INT(2), product_id INT(8), image_url VARCHAR(120), is_primary INT(1))")
+            cur.execute("CREATE TABLE products_size (id INT(2), product_id INT(8), size VARCHAR(10), sort_order INT(2))")
+            cur.execute("INSERT INTO brands VALUES (1, 'ZWERLON', 'zwerlon', NULL, 1, NULL, NULL)")
+            cur.execute(
+                "INSERT INTO products VALUES (1, 99999999, 'Skirt', 1, 1, 398, 1999, 0, 4.1, 3, 1, 0, 0, 1,"
+                " NULL, NULL, NULL, NULL)"
+            )
+            cur.execute("INSERT INTO products_image VALUES (1, 99999999, 'https://cdn.example/skirt.jpg', 1)")
+            # What the old seed left behind: site photos squashed onto product 0.
+            cur.execute("INSERT INTO products_image VALUES (2, 0, 'products/women/dress11.jpg', 1)")
+            cur.execute("INSERT INTO products_size VALUES (1, 99999999, '28', 0), (1, 99999999, '28', 0)")
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        from app.main import run_startup_migrations
+
+        run_startup_migrations()
+        run_startup_migrations()  # second start: nothing to redo
+
+        men = client.get("/products", params={"category": "men", "tryon": "true", "sort": "featured"}).json()["data"]
+        women = client.get("/products", params={"category": "women", "tryon": "true", "sort": "featured"}).json()["data"]
+        images = [p["image_url"] for p in men + women]
+        assert len(images) == 18 and len(set(images)) == 18
+        assert men[0]["image_url"].endswith("/media/products/men/shirt1.jpg")
+
+        skirt = client.get("/products/99999999").json()
+        assert skirt["images"][0] == "https://cdn.example/skirt.jpg"
+        assert skirt["sizes"] == ["28"]
+    finally:
+        drop_all_tables()
+        manage.migrate()
+        manage.seed(include_myntra=True)
