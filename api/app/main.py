@@ -49,18 +49,26 @@ app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 # Database problems are answered here (inside the CORS middleware) so the
 # browser still sees a readable JSON error instead of a CORS failure, and the
 # Render log shows exactly what went wrong.
+# MySQL error numbers that mean "can't reach or log in to the database":
+# 2003 can't connect (host/IP not allowed in Hostinger Remote MySQL),
+# 1045/1044 access denied (wrong DB_USER / DB_PASSWORD / DB_NAME), 2006/2013 connection lost.
+CONNECTION_ERRORS = {1044, 1045, 2002, 2003, 2005, 2006, 2013}
+
+
 @app.exception_handler(pymysql.err.OperationalError)
 async def database_unavailable(request: Request, exc: pymysql.err.OperationalError):
-    # e.g. (2003) can't connect: host/IP not allowed in Hostinger Remote MySQL,
-    #      (1045) access denied: wrong DB_USER / DB_PASSWORD
+    if exc.args and exc.args[0] not in CONNECTION_ERRORS:
+        # PyMySQL also reports schema problems such as (1054) unknown column as
+        # OperationalError: those mean `python -m scripts.manage migrate` is needed.
+        return await database_error(request, exc)
     logger.error("Database unavailable on %s %s: %s", request.method, request.url.path, exc)
     return JSONResponse(status_code=503, content={"detail": "Database is unavailable, please try again shortly"})
 
 
 @app.exception_handler(pymysql.err.MySQLError)
 async def database_error(request: Request, exc: pymysql.err.MySQLError):
-    # e.g. (1146) table doesn't exist: run `python -m scripts.manage migrate`
-    logger.error("Database error on %s %s: %s", request.method, request.url.path, exc)
+    # e.g. (1146) table doesn't exist / (1054) unknown column: run `python -m scripts.manage migrate`
+    logger.error("Database error on %s %s: %s (run `python -m scripts.manage migrate`?)", request.method, request.url.path, exc)
     return JSONResponse(status_code=500, content={"detail": "Database error"})
 
 

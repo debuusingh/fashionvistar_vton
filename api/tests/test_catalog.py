@@ -138,3 +138,17 @@ def test_unreachable_database_is_503_with_cors(client, monkeypatch):
     h = client.get("/health")
     assert h.status_code == 503 and h.json()["database"] == "unavailable (MySQL error 2003)"
     assert client.get("/").status_code == 200
+
+
+def test_schema_mismatch_is_500_not_503(client, monkeypatch):
+    import pymysql
+
+    from app import repository
+
+    def unknown_column(*args, **kwargs):
+        raise pymysql.err.OperationalError(1054, "Unknown column 'p.product_type' in 'SELECT'")
+
+    monkeypatch.setattr(repository, "list_products", unknown_column)
+    r = client.get("/products", headers={"Origin": "https://fashionvistar.com"})
+    assert r.status_code == 500 and r.json() == {"detail": "Database error"}
+    assert r.headers["access-control-allow-origin"] == "*"

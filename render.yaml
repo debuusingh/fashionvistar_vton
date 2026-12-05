@@ -8,7 +8,10 @@ services:
     rootDir: api
     # Render only redeploys when files inside api/ change.
     plan: free
-    buildCommand: pip install -r requirements.txt
+    # Every deploy brings the database tables up to date (safe, keeps data), and the
+    # very first deploy loads the catalog. Render's free plan has no Shell, so this
+    # is how migrate/seed run there.
+    buildCommand: pip install -r requirements.txt && python -m scripts.manage migrate && python -m scripts.manage seed --myntra --if-needed
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
     # "/" only checks the app is up. Don't use /health here: if the database is
     # unreachable Render would refuse to route any traffic to the service.

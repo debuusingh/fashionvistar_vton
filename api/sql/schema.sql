@@ -3,6 +3,10 @@
 -- Safe to run more than once: every statement is CREATE TABLE IF NOT EXISTS,
 -- so it will not touch tables that already exist on Hostinger.
 --
+-- No foreign keys on purpose: the live database has older tables with other
+-- column types (e.g. users.id BIGINT UNSIGNED), and MySQL refuses foreign keys
+-- whose column types or collations differ. Indexes keep lookups fast.
+--
 --   mysql -h HOST -u USER -p DB_NAME < sql/schema.sql
 
 SET NAMES utf8mb4;
@@ -28,9 +32,7 @@ CREATE TABLE IF NOT EXISTS categories (
     parent_category_id  INT NULL,
     is_active           TINYINT(1) NOT NULL DEFAULT 1,
     sort_order          INT NOT NULL DEFAULT 0,
-    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_categories_parent FOREIGN KEY (parent_category_id)
-        REFERENCES categories (category_id) ON DELETE SET NULL
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS products (
@@ -56,10 +58,7 @@ CREATE TABLE IF NOT EXISTS products (
     updated_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_products_brand (brand_id),
     KEY idx_products_category (category_id),
-    KEY idx_products_price (price),
-    CONSTRAINT fk_products_brand FOREIGN KEY (brand_id) REFERENCES brands (brand_id),
-    CONSTRAINT fk_products_category FOREIGN KEY (category_id)
-        REFERENCES categories (category_id) ON DELETE SET NULL
+    KEY idx_products_price (price)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- image_url is either absolute (https://...) or a path under the API's
@@ -71,9 +70,7 @@ CREATE TABLE IF NOT EXISTS products_image (
     image_url   VARCHAR(1024) NOT NULL,
     is_primary  TINYINT(1) NOT NULL DEFAULT 0,
     sort_order  INT NOT NULL DEFAULT 0,
-    KEY idx_products_image_product (product_id),
-    CONSTRAINT fk_products_image_product FOREIGN KEY (product_id)
-        REFERENCES products (product_id) ON DELETE CASCADE
+    KEY idx_products_image_product (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS products_size (
@@ -81,9 +78,7 @@ CREATE TABLE IF NOT EXISTS products_size (
     product_id  VARCHAR(64) NOT NULL,
     size        VARCHAR(32) NOT NULL,
     sort_order  INT NOT NULL DEFAULT 0,
-    UNIQUE KEY uq_products_size (product_id, size),
-    CONSTRAINT fk_products_size_product FOREIGN KEY (product_id)
-        REFERENCES products (product_id) ON DELETE CASCADE
+    UNIQUE KEY uq_products_size (product_id, size)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS products_link (
@@ -91,9 +86,7 @@ CREATE TABLE IF NOT EXISTS products_link (
     product_id       VARCHAR(64) NOT NULL,
     affiliated_link  VARCHAR(2048) NOT NULL,
     created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    KEY idx_products_link_product (product_id),
-    CONSTRAINT fk_products_link_product FOREIGN KEY (product_id)
-        REFERENCES products (product_id) ON DELETE CASCADE
+    KEY idx_products_link_product (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS product_clicks (
@@ -134,8 +127,7 @@ CREATE TABLE IF NOT EXISTS auth_identities (
     provider_user_id  VARCHAR(255) NOT NULL,
     credential_hash   VARCHAR(255) NULL,
     created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_auth_identity (provider, provider_user_id),
-    CONSTRAINT fk_auth_identities_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    UNIQUE KEY uq_auth_identity (provider, provider_user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -144,8 +136,7 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     token_hash  CHAR(64) NOT NULL UNIQUE,
     expires_at  DATETIME NOT NULL,
     revoked_at  DATETIME NULL,
-    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS otp_verifications (

@@ -85,8 +85,10 @@ GitHub Actions (`.github/workflows/api-ci.yml`) runs them against MySQL 8.4 when
    `PUBLIC_BASE_URL` (the `https://....onrender.com` URL Render gives you).
 3. Let Render reach the database: in Render open the service's **Connect > Outbound** tab and
    copy its outbound IP addresses, then add each one in Hostinger hPanel > **Databases > Remote MySQL**.
-4. Once deployed, run `python -m scripts.manage migrate` and `seed` once from your laptop
-   (with `.env` pointing at the Hostinger DB), or from Render's **Shell** tab.
+4. Nothing to run by hand: every Render build runs `migrate` (adds missing tables/columns and
+   reshapes tables imported from CSV, keeping all rows) and, on the very first deploy only,
+   `seed --myntra`. To reload the seed data later, run `python -m scripts.manage seed --myntra`
+   from your laptop with `.env` pointing at the Hostinger DB.
 5. Check `https://<your-service>.onrender.com/health` shows `"database": "ok"`.
 
 The free plan sleeps after 15 idle minutes, so the first visit after a quiet spell takes

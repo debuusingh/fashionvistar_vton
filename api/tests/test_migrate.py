@@ -15,3 +15,82 @@ def test_migrate_adds_missing_columns_to_old_tables(client):
     manage.migrate()
     manage.seed(include_myntra=True)
     assert client.get("/products/FV-M1").json()["type"] == "Formal Shirt"
+
+
+# The live Hostinger database (Dec 2026) was built from a CSV import:
+# no primary keys or AUTO_INCREMENT, product_id stored as INT, short VARCHARs,
+# dates as text, and users.id as BIGINT UNSIGNED.
+LEGACY_TABLES = [
+    """CREATE TABLE brands (brand_id INT(2), name VARCHAR(23), slug VARCHAR(23), logo_url VARCHAR(10),
+        is_active INT(1), created_at VARCHAR(19), updated_at VARCHAR(19))""",
+    """CREATE TABLE products (id INT(2), product_id INT(8), name VARCHAR(63), brand_id INT(2),
+        category_id INT(1), price INT(4), mrp INT(4), discount_percent INT(4), rating DECIMAL(10,9),
+        rating_count INT(4), in_stock INT(1), is_sponsored INT(1), tryon_supported INT(1), is_active INT(1),
+        product_url VARCHAR(115), scraped_at VARCHAR(19), created_at VARCHAR(19), updated_at VARCHAR(19))""",
+    """CREATE TABLE users (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150),
+        email VARCHAR(255) UNIQUE, phone VARCHAR(20), avatar_url TEXT, is_active TINYINT(1) DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL)""",
+    """CREATE TABLE auth_identities (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED,
+        provider VARCHAR(20), provider_user_id VARCHAR(255), credential_hash VARCHAR(255),
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE product_clicks (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, product_id VARCHAR(50),
+        user_id BIGINT UNSIGNED, session_id VARCHAR(100), clicked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        converted TINYINT(1) DEFAULT 0, conversion_value DECIMAL(10,2), converted_at DATETIME)""",
+]
+
+
+def test_migrate_upgrades_csv_imported_legacy_tables(client):
+    from tests.conftest import drop_all_tables
+
+    drop_all_tables()
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            for ddl in LEGACY_TABLES:
+                cur.execute(ddl)
+            cur.execute("INSERT INTO brands VALUES (1, 'ZWERLON', 'zwerlon', NULL, 1, '2026-05-28 06:53:38', NULL)")
+            cur.execute(
+                "INSERT INTO products VALUES (1, 37014679, 'ZWERLON Women Floral Printed Flared Maxi Skirts', 1, 1,"
+                " 398, 1999, 1601, 4.161290169, 310, 0, 0, NULL, 1, 'https://www.myntra.com/x', "
+                "'2026-05-28 06:53:38', '2026-05-28 06:53:38', NULL)"
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        manage.migrate()
+        manage.migrate()  # running it again must be harmless
+        manage.seed(include_myntra=True)
+
+        r = client.get("/products", params={"category": "men", "tryon": "true", "sort": "featured"})
+        assert r.status_code == 200, r.text
+        assert r.json()["pagination"]["total"] == 7
+        assert client.get("/tryon-models").status_code == 200
+
+        legacy = client.get("/products/37014679").json()
+        assert legacy["brand"] == "ZWERLON"
+        assert legacy["category_slug"] == "women-skirts-palazzos"
+        assert legacy["image_url"].startswith("https://assets.myntassets.com/")
+        assert client.get("/products").json()["pagination"]["total"] == 68  # no duplicates
+
+        # Sign-up works with the BIGINT users table (no foreign key type clash).
+        signup = client.post("/auth/signup", json={"email": "legacy@example.com", "password": "pass-1234", "name": "L"})
+        assert signup.status_code == 200
+        token = signup.json()["access_token"]
+        assert client.get("/users/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    finally:
+        drop_all_tables()
+        manage.migrate()
+        manage.seed(include_myntra=True)
+
+
+def test_seed_if_needed_leaves_existing_data_alone(client, db_cursor, capsys):
+    db_cursor.execute("UPDATE products SET price = 777 WHERE product_id = 'FV-M1'")
+    db_cursor.connection.commit()
+    try:
+        manage.main(["seed", "--myntra", "--if-needed"])
+        assert "already seeded" in capsys.readouterr().out
+        assert client.get("/products/FV-M1").json()["price"] == 777
+    finally:
+        db_cursor.execute("UPDATE products SET price = 899 WHERE product_id = 'FV-M1'")
