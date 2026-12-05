@@ -79,7 +79,40 @@ NORMALIZE = {
         },
         ["product_id"],
     ),
+    # Child tables keyed by product_id. Their product_id MUST be text like
+    # products.product_id: with an INT column, MySQL silently stores "FV-M1"
+    # as 0 and compares "FV-M1" = 0 as true, so every site product ends up
+    # sharing one photo.
+    "products_image": (
+        "id",
+        {
+            "product_id": ("VARCHAR(64) NOT NULL", None),
+            "image_url": ("VARCHAR(1024) NOT NULL", None),
+            "is_primary": ("TINYINT(1) NOT NULL DEFAULT 0", 0),
+        },
+        [],
+    ),
+    "products_size": (
+        "id",
+        {
+            "product_id": ("VARCHAR(64) NOT NULL", None),
+            "size": ("VARCHAR(32) NOT NULL", None),
+        },
+        [("product_id", "size")],
+    ),
+    "products_link": (
+        "id",
+        {
+            "product_id": ("VARCHAR(64) NOT NULL", None),
+            "affiliated_link": ("VARCHAR(2048) NOT NULL", None),
+        },
+        [],
+    ),
 }
+
+# Rows in these tables are just attached to a product, so their own id can be
+# renumbered and exact duplicates removed when the CSV import left them messy.
+CHILD_TABLES = {"products_image", "products_size", "products_link"}
 
 
 def split_sql(sql: str) -> list[str]:
@@ -96,17 +129,17 @@ def _columns(cur, table: str) -> dict[str, dict]:
     return {r["COLUMN_NAME"]: r for r in cur.fetchall()}
 
 
-def _has_unique_index(cur, table: str, column: str) -> bool:
+def _has_unique_index(cur, table: str, columns: tuple[str, ...]) -> bool:
     cur.execute(
         """
-        SELECT INDEX_NAME FROM information_schema.STATISTICS
+        SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS cols
+        FROM information_schema.STATISTICS
         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND NON_UNIQUE = 0
         GROUP BY INDEX_NAME
-        HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = %s
         """,
-        (table, column),
+        (table,),
     )
-    return cur.fetchone() is not None
+    return any(r["cols"] == ",".join(columns) for r in cur.fetchall())
 
 
 def _has_primary_key(cur, table: str) -> bool:
@@ -125,7 +158,16 @@ def _normalize_existing_tables(cur) -> None:
             continue  # created fresh from schema.sql below
 
         # 1. The id column must be an AUTO_INCREMENT primary key, or inserts fail.
-        if id_column in existing and "auto_increment" not in existing[id_column]["EXTRA"].lower():
+        needs_auto_id = id_column in existing and "auto_increment" not in existing[id_column]["EXTRA"].lower()
+        if needs_auto_id and table in CHILD_TABLES:
+            print(f"  renumbering {table}.{id_column} as an AUTO_INCREMENT primary key")
+            if _has_primary_key(cur, table):
+                cur.execute(f"ALTER TABLE `{table}` DROP PRIMARY KEY")
+            cur.execute(f"ALTER TABLE `{table}` DROP COLUMN `{id_column}`")
+            cur.execute(
+                f"ALTER TABLE `{table}` ADD COLUMN `{id_column}` INT NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST"
+            )
+        elif needs_auto_id:
             cur.execute(f"SELECT COUNT(*) AS n FROM `{table}` WHERE `{id_column}` IS NULL")
             missing = cur.fetchone()["n"]
             cur.execute(
@@ -148,16 +190,32 @@ def _normalize_existing_tables(cur) -> None:
             cur.execute(f"ALTER TABLE `{table}` MODIFY `{column}` {definition}")
 
         # 3. Unique keys the seed's upserts rely on.
-        for column in unique_columns:
-            if column in existing and not _has_unique_index(cur, table, column):
-                cur.execute(
-                    f"SELECT `{column}` AS v FROM `{table}` GROUP BY `{column}` HAVING COUNT(*) > 1 LIMIT 5"
-                )
-                dupes = [r["v"] for r in cur.fetchall()]
-                if dupes:
-                    raise SystemExit(f"{table}.{column} has duplicate values {dupes}; remove them before migrating")
-                print(f"  adding unique index on {table}.{column}")
-                cur.execute(f"ALTER TABLE `{table}` ADD UNIQUE KEY `uq_{table}_{column}` (`{column}`)")
+        for unique in unique_columns:
+            cols = (unique,) if isinstance(unique, str) else tuple(unique)
+            if not all(c in existing for c in cols) or _has_unique_index(cur, table, cols):
+                continue
+            col_list = ", ".join(f"`{c}`" for c in cols)
+            if table in CHILD_TABLES:
+                # Exact duplicates (e.g. the same size twice) carry no information.
+                join = " AND ".join(f"a.`{c}` = b.`{c}`" for c in cols)
+                cur.execute(f"DELETE a FROM `{table}` a JOIN `{table}` b ON {join} AND a.`{id_column}` > b.`{id_column}`")
+            cur.execute(f"SELECT {col_list} FROM `{table}` GROUP BY {col_list} HAVING COUNT(*) > 1 LIMIT 5")
+            dupes = [tuple(r.values()) for r in cur.fetchall()]
+            if dupes:
+                raise SystemExit(f"{table}.{cols} has duplicate values {dupes}; remove them before migrating")
+            print(f"  adding unique index on {table}{cols}")
+            cur.execute(f"ALTER TABLE `{table}` ADD UNIQUE KEY `uq_{table}_{'_'.join(cols)}` ({col_list})")
+
+    # 4. Drop photos/sizes/links that belong to no product. This also removes
+    #    the rows an INT product_id column had turned into product_id 0.
+    for table in CHILD_TABLES:
+        if _columns(cur, table) and _columns(cur, "products"):
+            cur.execute(
+                f"DELETE c FROM `{table}` c LEFT JOIN products p ON p.product_id = c.product_id "
+                "WHERE p.product_id IS NULL"
+            )
+            if cur.rowcount:
+                print(f"  removed {cur.rowcount} rows from {table} that belong to no product")
 
 
 def migrate() -> None:
@@ -337,11 +395,21 @@ def seed(include_myntra: bool) -> None:
 
 
 def already_seeded() -> bool:
+    """True when the try-on models exist and every catalog product has its photo."""
+    ids = [p["product_id"] for p in json.loads((SEED_DIR / "catalog.json").read_text(encoding="utf-8"))["products"]]
     conn = connect()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS n FROM tryon_models")
-            return cur.fetchone()["n"] > 0
+            if cur.fetchone()["n"] == 0:
+                return False
+            placeholders = ", ".join(["%s"] * len(ids))
+            cur.execute(
+                f"SELECT COUNT(DISTINCT product_id) AS n FROM products_image "
+                f"WHERE is_primary = 1 AND product_id IN ({placeholders})",
+                ids,
+            )
+            return cur.fetchone()["n"] == len(ids)
     finally:
         conn.close()
 
