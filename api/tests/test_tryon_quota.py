@@ -117,24 +117,38 @@ def test_fashn_client_polls_until_done(monkeypatch):
         object.__setattr__(settings, "fashn_api_key", "")
 
 
-def test_fal_client_uses_fal_when_key_set():
+def test_fal_client_queues_and_polls(monkeypatch):
     object.__setattr__(settings, "fal_key", "fk")
+    monkeypatch.setattr(fashn, "POLL_SECONDS", 0)
 
     class R:
-        status_code = 200
+        def __init__(self, status, body):
+            self.status_code, self._b = status, body
 
         def json(self):
-            return {"images": [{"url": "https://v3.fal.media/files/out.jpg"}]}
+            return self._b
+
+    states = iter([{"status": "IN_QUEUE"}, {"status": "IN_PROGRESS"}, {"status": "COMPLETED"}])
+    seen = {}
 
     class S:
         def post(self, url, json, headers, timeout):
-            assert url == "https://fal.run/fal-ai/fashn/tryon/v1.6"
+            assert url == "https://queue.fal.run/fal-ai/flux-2-lora-gallery/virtual-tryon"
             assert headers["Authorization"] == "Key fk"
-            assert json["model_image"] == "https://m" and json["garment_image"] == "https://g"
-            return R()
+            seen["body"] = json
+            return R(200, {"request_id": "r1", "status_url": "https://queue.fal.run/s/r1",
+                           "response_url": "https://queue.fal.run/r/r1"})
+
+        def get(self, url, headers, timeout):
+            if url.endswith("/s/r1"):
+                return R(200, next(states))
+            assert url.endswith("/r/r1")
+            return R(200, {"images": [{"url": "https://v3b.fal.media/files/out.jpg"}]})
 
     try:
         assert fashn.is_enabled()
-        assert fashn.run_tryon("https://m", "https://g", session=S()) == "https://v3.fal.media/files/out.jpg"
+        assert fashn.run_tryon("https://m", "https://g", session=S()) == "https://v3b.fal.media/files/out.jpg"
+        assert seen["body"]["image_urls"] == ["https://m", "https://g"]  # person first, then garment
+        assert seen["body"]["prompt"]
     finally:
         object.__setattr__(settings, "fal_key", "")

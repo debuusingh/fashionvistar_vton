@@ -45,9 +45,11 @@ class Settings:
     # Fast try-on through FASHN (https://fashn.ai). With no key (FASHN_API_KEY
     # or FAL_KEY), every try-on goes to the PC backend.
     fashn_api_key: str = field(default_factory=lambda: os.getenv("FASHN_API_KEY", "").strip())
-    # Or the same FASHN model through fal.ai (https://fal.ai/models/fal-ai/fashn/tryon/v1.6).
+    # Or a try-on model on fal.ai (default: fal-ai/flux-2-lora-gallery/virtual-tryon).
     # If both keys are set, fal.ai is used.
     fal_key: str = field(default_factory=lambda: os.getenv("FAL_KEY", "").strip())
+    fal_tryon_model: str = field(default_factory=lambda: os.getenv(
+        "FAL_TRYON_MODEL", "fal-ai/flux-2-lora-gallery/virtual-tryon").strip().strip("/"))
     fast_tryon_daily_limit: int = field(default_factory=lambda: int(os.getenv("FAST_TRYON_DAILY_LIMIT", "5")))
     # The "day" for the daily allowance starts at midnight in this time zone.
     tryon_timezone: str = field(default_factory=lambda: os.getenv("TRYON_TIMEZONE", "Asia/Kolkata"))
