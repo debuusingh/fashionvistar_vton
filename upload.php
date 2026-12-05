@@ -131,11 +131,23 @@ curl_setopt_array($ch, [
 ]);
 $response = curl_exec($ch);
 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$curlError = curl_error($ch);
 curl_close($ch);
 
 if ($uploadedTmp) @unlink($uploadedTmp);
 
 if ($response === false || $httpCode !== 200) {
+    // Log the real reason (visible in Hostinger's error log) and tell the page which case it is.
+    error_log("Try-on backend failed: HTTP $httpCode, curl: $curlError, body: " . substr((string)$response, 0, 300));
+    if ($response === false || $httpCode === 0) fail("BACKEND_OFFLINE");
+    // ngrok answers 404/502/503/504 with ERR_NGROK_... when the tunnel or the PC app is down
+    if (strpos((string)$response, 'ERR_NGROK') !== false || in_array($httpCode, [502, 503, 504], true)) {
+        fail("BACKEND_OFFLINE");
+    }
+    // 422 = the PC is still running the old backend, which only understands the old "shirt" field
+    if ($httpCode === 422) fail("BACKEND_OUTDATED");
+    $result = json_decode((string)$response, true);
+    if (is_array($result) && isset($result['error']) && is_string($result['error'])) fail($result['error']);
     fail("BACKEND_FAILED");
 }
 

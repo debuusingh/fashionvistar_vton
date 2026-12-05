@@ -335,6 +335,9 @@ const ERROR_MESSAGES = {
     CATALOG_UNAVAILABLE: "Our catalog is waking up. Please try again in a minute.",
     CLOTH_IMAGE_FAILED: "The outfit photo could not be loaded. Please try another outfit.",
     BACKEND_FAILED: "The try-on server is not responding. Please try again in a minute.",
+    BACKEND_OFFLINE: "The try-on server is offline right now. Please try again later.",
+    BACKEND_OUTDATED: "The try-on server needs an update. Please try again later.",
+    GENERATION_FAILED: "The try-on could not be generated. Please try again.",
     IMAGE_DOWNLOAD_FAILED: "The result was generated but could not be downloaded. Please try again.",
     NOT_AN_IMAGE: "The try-on server returned an invalid image. Please try again.",
 };

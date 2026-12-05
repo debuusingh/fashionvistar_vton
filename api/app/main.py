@@ -31,7 +31,8 @@ def run_startup_migrations() -> None:
     plan). Both steps are safe to repeat: migrate only adds/widens, and the
     seed only runs on a database that was never seeded. A failure is logged
     and the API still starts, so /health can report what is wrong.
-    The 18 demo outfits are hidden unless SHOW_DEMO_PRODUCTS=1.
+    Startup never changes is_active, so products the owner switches on or
+    off in the database stay that way across restarts.
     Set AUTO_MIGRATE=0 to turn all of this off.
     """
     if os.getenv("AUTO_MIGRATE", "1") == "0":
@@ -44,8 +45,6 @@ def run_startup_migrations() -> None:
             logger.info("Startup: database already seeded")
         else:
             manage.seed(include_myntra=True, include_demo=False)
-        if os.getenv("SHOW_DEMO_PRODUCTS", "0") != "1":
-            manage.hide_demo_products()
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - migrate exits with a message on bad data
         logger.error("Startup migration failed: %s", exc)
 
