@@ -1,5 +1,6 @@
 """
-Fast virtual try-on through the FASHN API (https://docs.fashn.ai).
+Fast virtual try-on with the FASHN tryon-v1.6 model, either directly
+(FASHN_API_KEY, https://docs.fashn.ai) or through fal.ai (FAL_KEY).
 
 run_tryon() submits a job and polls until it finishes. Images go in as
 public URLs (FASHN downloads them itself) or as data: URIs for photos the
@@ -22,12 +23,17 @@ class FashnError(Exception):
     pass
 
 
+FAL_URL = "https://fal.run/fal-ai/fashn/tryon/v1.6"
+
+
 def is_enabled() -> bool:
-    return bool(settings.fashn_api_key)
+    return bool(settings.fal_key or settings.fashn_api_key)
 
 
 def run_tryon(model_image: str, garment_image: str, *, session=requests) -> str:
     """Return the URL of the generated image, or raise FashnError."""
+    if settings.fal_key:
+        return _run_on_fal(model_image, garment_image, session)
     headers = {"Authorization": f"Bearer {settings.fashn_api_key}"}
     body = {
         "model_name": MODEL,
@@ -63,6 +69,27 @@ def run_tryon(model_image: str, garment_image: str, *, session=requests) -> str:
             err = status.get("error") or {}
             raise FashnError(f"{err.get('name', 'failed')}: {err.get('message', '')}"[:250])
     raise FashnError("timed out")
+
+
+def _run_on_fal(model_image: str, garment_image: str, session) -> str:
+    """Same FASHN model, billed through fal.ai. fal.run waits until the image is ready."""
+    body = {
+        "model_image": model_image,
+        "garment_image": garment_image,
+        "category": "auto",
+        "mode": "balanced",
+        "output_format": "jpeg",
+    }
+    headers = {"Authorization": f"Key {settings.fal_key}"}
+    try:
+        r = session.post(FAL_URL, json=body, headers=headers, timeout=MAX_WAIT_SECONDS)
+    except requests.RequestException as exc:
+        raise FashnError(f"fal request failed: {exc}") from exc
+    data = _json(r)
+    images = data.get("images") or []
+    if r.status_code != 200 or not images or not images[0].get("url"):
+        raise FashnError(f"fal error: HTTP {r.status_code} {str(data.get('detail') or '')[:200]}")
+    return images[0]["url"]
 
 
 def _json(response) -> dict:

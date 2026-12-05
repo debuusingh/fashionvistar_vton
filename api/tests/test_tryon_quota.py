@@ -115,3 +115,26 @@ def test_fashn_client_polls_until_done(monkeypatch):
         assert fashn.run_tryon("https://m", "https://g", session=S()) == "https://cdn.fashn.ai/a.jpg"
     finally:
         object.__setattr__(settings, "fashn_api_key", "")
+
+
+def test_fal_client_uses_fal_when_key_set():
+    object.__setattr__(settings, "fal_key", "fk")
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"images": [{"url": "https://v3.fal.media/files/out.jpg"}]}
+
+    class S:
+        def post(self, url, json, headers, timeout):
+            assert url == "https://fal.run/fal-ai/fashn/tryon/v1.6"
+            assert headers["Authorization"] == "Key fk"
+            assert json["model_image"] == "https://m" and json["garment_image"] == "https://g"
+            return R()
+
+    try:
+        assert fashn.is_enabled()
+        assert fashn.run_tryon("https://m", "https://g", session=S()) == "https://v3.fal.media/files/out.jpg"
+    finally:
+        object.__setattr__(settings, "fal_key", "")

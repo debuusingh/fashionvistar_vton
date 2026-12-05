@@ -5,8 +5,9 @@ header('Content-Type: application/json');
 // FastAPI try-on endpoint on the PC (exposed through ngrok)
 const BACKEND_URL = "https://lustiness-patriarch-figure.ngrok-free.dev/tryon";
 const BACKEND_HOST = "lustiness-patriarch-figure.ngrok-free.dev";
-// Hosts the fast (third-party) try-on API returns result images from
-const FAST_RESULT_HOSTS = ["cdn.fashn.ai"];
+// Hosts the fast (third-party) try-on API returns result images from.
+// An entry starting with "." also allows its subdomains (fal.ai uses v3.fal.media etc.).
+const FAST_RESULT_HOSTS = ["cdn.fashn.ai", "fal.media", ".fal.media"];
 const MAX_RESULT_BYTES = 20 * 1024 * 1024;
 // FashionVistar catalog API. Keep in sync with js/config.js.
 const API_BASE = "https://fashionvistar-api.onrender.com";
@@ -59,7 +60,12 @@ function apiGet($path, $token = null) {
 // Returns the public path, or an error code string prefixed with "!".
 function saveResult($imageUrl, array $allowedHosts, array $headers = []) {
     $parts = parse_url((string)$imageUrl);
-    if (!$parts || ($parts['scheme'] ?? '') !== 'https' || !in_array(strtolower($parts['host'] ?? ''), $allowedHosts, true)) {
+    $host = strtolower($parts['host'] ?? '');
+    $hostOk = false;
+    foreach ($allowedHosts as $allowed) {
+        if ($host === $allowed || ($allowed[0] === '.' && substr($host, -strlen($allowed)) === $allowed)) $hostOk = true;
+    }
+    if (!$parts || ($parts['scheme'] ?? '') !== 'https' || !$hostOk) {
         return "!UNTRUSTED_IMAGE_URL";
     }
     $ch = curl_init();
