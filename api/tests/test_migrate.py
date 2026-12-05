@@ -177,3 +177,31 @@ def test_int_product_id_in_image_table_is_repaired(client):
         drop_all_tables()
         manage.migrate()
         manage.seed(include_myntra=True)
+
+
+def _set_active(product_id, value):
+    conn = manage.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE products SET is_active = %s WHERE product_id = %s", (value, product_id))
+            cur.execute("SELECT is_active FROM products WHERE product_id = %s", (product_id,))
+            row = cur.fetchone()
+        conn.commit()
+        return row["is_active"]
+    finally:
+        conn.close()
+
+
+def test_startup_keeps_products_the_owner_switched_on(client):
+    """Re-activating a hidden product in the DB must survive an API restart."""
+    from app import main
+
+    _set_active("FV-M1", 1)
+    main.run_startup_migrations()
+    conn = manage.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT is_active FROM products WHERE product_id = 'FV-M1'")
+            assert cur.fetchone()["is_active"] == 1
+    finally:
+        conn.close()
