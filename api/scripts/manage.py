@@ -38,8 +38,29 @@ REQUIRED_COLUMNS = {
         "sort_order": "INT NOT NULL DEFAULT 0",
     },
     "brands": {"is_active": "TINYINT(1) NOT NULL DEFAULT 1"},
-    "products_image": {"sort_order": "INT NOT NULL DEFAULT 0"},
+    "products_image": {
+        "is_primary": "TINYINT(1) NOT NULL DEFAULT 0",
+        "sort_order": "INT NOT NULL DEFAULT 0",
+    },
+    "products_size": {"sort_order": "INT NOT NULL DEFAULT 0"},
 }
+# Every column the seed writes, so an older table missing one gets it added
+# instead of failing the whole seed with "(1054) Unknown column".
+for _table, _cols in {
+    "products": {
+        "mrp": "DECIMAL(10,2) NULL", "discount_percent": "DECIMAL(6,2) NULL", "rating": "DECIMAL(3,2) NULL",
+        "rating_count": "INT NOT NULL DEFAULT 0", "in_stock": "TINYINT(1) NOT NULL DEFAULT 1",
+        "category_id": "INT NULL", "product_url": "VARCHAR(1024) NULL", "scraped_at": "DATETIME NULL",
+    },
+    "categories": {"parent_category_id": "INT NULL"},
+}.items():
+    for _col, _definition in _cols.items():
+        REQUIRED_COLUMNS[_table].setdefault(_col, _definition)
+
+# Tables the seed inserts into. Extra columns there that are NOT NULL without
+# a default (common after a CSV import) would make every insert fail, so
+# migrate lets them be empty.
+SEEDED_TABLES = ["brands", "categories", "products", "products_image", "products_size", "tryon_models"]
 
 # Tables imported by hand (e.g. from a CSV in phpMyAdmin) get guessed column
 # types: product_id INT, brand name VARCHAR(23), no AUTO_INCREMENT, no
@@ -218,6 +239,25 @@ def _normalize_existing_tables(cur) -> None:
                 print(f"  removed {cur.rowcount} rows from {table} that belong to no product")
 
 
+def _relax_required_extra_columns(cur) -> None:
+    for table in SEEDED_TABLES:
+        cur.execute(
+            """
+            SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND IS_NULLABLE = 'NO'
+              AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%%auto_increment%%'
+            """,
+            (table,),
+        )
+        written = set(REQUIRED_COLUMNS.get(table, {})) | set(NORMALIZE.get(table, (None, {}, []))[1]) | {
+            "product_id", "name", "slug", "image_url", "size", "price", "brand_id", "gender",
+        }
+        for row in cur.fetchall():
+            if row["COLUMN_NAME"] not in written:
+                print(f"  letting {table}.{row['COLUMN_NAME']} be empty")
+                cur.execute(f"ALTER TABLE `{table}` MODIFY `{row['COLUMN_NAME']}` {row['COLUMN_TYPE']} NULL")
+
+
 def migrate() -> None:
     conn = connect()
     try:
@@ -231,6 +271,7 @@ def migrate() -> None:
                     if column not in existing:
                         print(f"  adding {table}.{column}")
                         cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
+            _relax_required_extra_columns(cur)
         conn.commit()
     finally:
         conn.close()
@@ -382,13 +423,28 @@ def seed(include_myntra: bool) -> None:
             for i, p in enumerate(data["products"]):
                 _upsert_product(cur, p, brand_ids[p["brand"]], _category_id(cur, p["category"]), i)
             count = len(data["products"])
-
-            if include_myntra:
-                for i, p in enumerate(_myntra_products(SEED_DIR / "myntra_inventory.json")):
-                    brand_id = _upsert_brand(cur, p["brand_name"], slugify(p["brand_name"]))
-                    _upsert_product(cur, p, brand_id, _category_id(cur, p["category"]), 1000 + i)
-                    count += 1
+        # The site's own catalog is saved on its own, so a problem with an
+        # optional Myntra item below can never undo it.
         conn.commit()
+
+        if include_myntra:
+            failed = []
+            for i, p in enumerate(_myntra_products(SEED_DIR / "myntra_inventory.json")):
+                try:
+                    with conn.cursor() as cur:
+                        brand_id = _upsert_brand(cur, p["brand_name"], slugify(p["brand_name"]))
+                        _upsert_product(cur, p, brand_id, _category_id(cur, p["category"]), 1000 + i)
+                    conn.commit()
+                    count += 1
+                except Exception as exc:  # noqa: BLE001 - report and carry on with the next item
+                    conn.rollback()
+                    failed.append(p["product_id"])
+                    print(f"  could not load Myntra item {p['product_id']}: {exc}")
+            if failed:
+                print(f"seed: {len(failed)} Myntra items skipped")
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     print(f"seed: {count} products upserted")
