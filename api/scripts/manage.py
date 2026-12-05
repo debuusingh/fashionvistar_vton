@@ -4,6 +4,7 @@ Database management commands. Run from the repository root:
     python -m scripts.manage migrate          # create missing tables/columns (safe to re-run)
     python -m scripts.manage seed             # load data/seed/catalog.json (site catalog + try-on models)
     python -m scripts.manage seed --myntra    # also load data/seed/myntra_inventory.json
+    python -m scripts.manage seed --if-needed # seed only a database that was never seeded
 
 Both commands are idempotent: running them again updates rows in place
 instead of creating duplicates, and never deletes anything.
@@ -40,25 +41,134 @@ REQUIRED_COLUMNS = {
     "products_image": {"sort_order": "INT NOT NULL DEFAULT 0"},
 }
 
+# Tables imported by hand (e.g. from a CSV in phpMyAdmin) get guessed column
+# types: product_id INT, brand name VARCHAR(23), no AUTO_INCREMENT, no
+# defaults. These are reshaped in place, keeping every row:
+#   table: (id column, {column: (definition, value for existing NULLs)}, unique columns)
+NORMALIZE = {
+    "brands": (
+        "brand_id",
+        {
+            "name": ("VARCHAR(150) NULL", None),
+            "slug": ("VARCHAR(160) NOT NULL", None),
+            "logo_url": ("VARCHAR(1024) NULL", None),
+            "is_active": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
+        },
+        ["slug"],
+    ),
+    "categories": (
+        "category_id",
+        {
+            "name": ("VARCHAR(150) NULL", None),
+            "slug": ("VARCHAR(160) NOT NULL", None),
+            "is_active": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
+        },
+        ["slug"],
+    ),
+    "products": (
+        "id",
+        {
+            "product_id": ("VARCHAR(64) NOT NULL", None),
+            "name": ("VARCHAR(255) NULL", None),
+            "rating_count": ("INT NOT NULL DEFAULT 0", 0),
+            "in_stock": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
+            "is_sponsored": ("TINYINT(1) NOT NULL DEFAULT 0", 0),
+            "tryon_supported": ("TINYINT(1) NOT NULL DEFAULT 0", 0),
+            "is_active": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
+            "product_url": ("VARCHAR(1024) NULL", None),
+        },
+        ["product_id"],
+    ),
+}
+
 
 def split_sql(sql: str) -> list[str]:
     sql = re.sub(r"--[^\n]*", "", sql)
     return [s.strip() for s in sql.split(";") if s.strip()]
 
 
+def _columns(cur, table: str) -> dict[str, dict]:
+    cur.execute(
+        "SELECT COLUMN_NAME, DATA_TYPE, EXTRA, COLUMN_KEY FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
+        (table,),
+    )
+    return {r["COLUMN_NAME"]: r for r in cur.fetchall()}
+
+
+def _has_unique_index(cur, table: str, column: str) -> bool:
+    cur.execute(
+        """
+        SELECT INDEX_NAME FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND NON_UNIQUE = 0
+        GROUP BY INDEX_NAME
+        HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = %s
+        """,
+        (table, column),
+    )
+    return cur.fetchone() is not None
+
+
+def _has_primary_key(cur, table: str) -> bool:
+    cur.execute(
+        "SELECT 1 FROM information_schema.STATISTICS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = 'PRIMARY'",
+        (table,),
+    )
+    return cur.fetchone() is not None
+
+
+def _normalize_existing_tables(cur) -> None:
+    for table, (id_column, columns, unique_columns) in NORMALIZE.items():
+        existing = _columns(cur, table)
+        if not existing:
+            continue  # created fresh from schema.sql below
+
+        # 1. The id column must be an AUTO_INCREMENT primary key, or inserts fail.
+        if id_column in existing and "auto_increment" not in existing[id_column]["EXTRA"].lower():
+            cur.execute(f"SELECT COUNT(*) AS n FROM `{table}` WHERE `{id_column}` IS NULL")
+            missing = cur.fetchone()["n"]
+            cur.execute(
+                f"SELECT COUNT(*) AS n FROM (SELECT `{id_column}` FROM `{table}` "
+                f"GROUP BY `{id_column}` HAVING COUNT(*) > 1) d"
+            )
+            if missing or cur.fetchone()["n"]:
+                raise SystemExit(f"{table}.{id_column} has empty or repeated values; fix them before migrating")
+            print(f"  making {table}.{id_column} an AUTO_INCREMENT primary key")
+            if not _has_primary_key(cur, table):
+                cur.execute(f"ALTER TABLE `{table}` ADD PRIMARY KEY (`{id_column}`)")
+            cur.execute(f"ALTER TABLE `{table}` MODIFY `{id_column}` INT NOT NULL AUTO_INCREMENT")
+
+        # 2. Widen guessed column types and give flags real defaults.
+        for column, (definition, null_value) in columns.items():
+            if column not in existing:
+                continue
+            if null_value is not None:
+                cur.execute(f"UPDATE `{table}` SET `{column}` = %s WHERE `{column}` IS NULL", (null_value,))
+            cur.execute(f"ALTER TABLE `{table}` MODIFY `{column}` {definition}")
+
+        # 3. Unique keys the seed's upserts rely on.
+        for column in unique_columns:
+            if column in existing and not _has_unique_index(cur, table, column):
+                cur.execute(
+                    f"SELECT `{column}` AS v FROM `{table}` GROUP BY `{column}` HAVING COUNT(*) > 1 LIMIT 5"
+                )
+                dupes = [r["v"] for r in cur.fetchall()]
+                if dupes:
+                    raise SystemExit(f"{table}.{column} has duplicate values {dupes}; remove them before migrating")
+                print(f"  adding unique index on {table}.{column}")
+                cur.execute(f"ALTER TABLE `{table}` ADD UNIQUE KEY `uq_{table}_{column}` (`{column}`)")
+
+
 def migrate() -> None:
     conn = connect()
     try:
         with conn.cursor() as cur:
+            _normalize_existing_tables(cur)
             for statement in split_sql(SCHEMA_FILE.read_text(encoding="utf-8")):
                 cur.execute(statement)
             for table, columns in REQUIRED_COLUMNS.items():
-                cur.execute(
-                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
-                    (table,),
-                )
-                existing = {r["COLUMN_NAME"] for r in cur.fetchall()}
+                existing = _columns(cur, table)
                 for column, definition in columns.items():
                     if column not in existing:
                         print(f"  adding {table}.{column}")
@@ -226,18 +336,36 @@ def seed(include_myntra: bool) -> None:
     print(f"seed: {count} products upserted")
 
 
+def already_seeded() -> bool:
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM tryon_models")
+            return cur.fetchone()["n"] > 0
+    finally:
+        conn.close()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("migrate", help="create missing tables and columns")
     seed_cmd = sub.add_parser("seed", help="load seed data")
     seed_cmd.add_argument("--myntra", action="store_true", help="also load the scraped Myntra inventory")
+    seed_cmd.add_argument(
+        "--if-needed",
+        action="store_true",
+        help="only seed when the database has never been seeded (used on every Render deploy)",
+    )
     args = parser.parse_args(argv)
 
     print(f"Database: {settings.db_user}@{settings.db_host}:{settings.db_port}/{settings.db_name}")
     if args.command == "migrate":
         migrate()
     elif args.command == "seed":
+        if args.if_needed and already_seeded():
+            print("seed: already seeded, leaving data as it is")
+            return
         seed(args.myntra)
 
 
