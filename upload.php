@@ -9,12 +9,6 @@ const BACKEND_HOST = "lustiness-patriarch-figure.ngrok-free.dev";
 const MAX_RESULT_BYTES = 20 * 1024 * 1024;
 // FashionVistar catalog API (debuusingh/fvst_apis). Keep in sync with js/config.js.
 const API_BASE = "https://fashionvistar-api.onrender.com";
-const MAX_INPUT_BYTES = 15 * 1024 * 1024;
-
-$tempFiles = [];
-register_shutdown_function(function () use (&$tempFiles) {
-    foreach ($tempFiles as $f) @unlink($f);
-});
 
 function fail($code, $httpStatus = 200) {
     http_response_code($httpStatus);
@@ -39,43 +33,12 @@ function apiGet($path) {
     return [$code, $body === false ? null : json_decode($body, true)];
 }
 
-// Download an image URL that came from the catalog API into a temp file.
-// Returns a CURLFile ready to forward to the try-on backend, or null.
-function downloadImage($url, $prefix) {
-    global $tempFiles;
-    $scheme = strtolower(parse_url((string)$url, PHP_URL_SCHEME) ?? '');
-    if (!in_array($scheme, ['http', 'https'], true)) return null;
-
-    $ch = curl_init();
-    curl_setopt_array($ch, [
-        CURLOPT_URL            => $url,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS      => 3,
-        CURLOPT_TIMEOUT        => 60,
-        CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
-        CURLOPT_USERAGENT      => 'FashionVistar/1.0',
-    ]);
-    $data = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($data === false || $code !== 200 || $data === '' || strlen($data) > MAX_INPUT_BYTES) return null;
-    $info = @getimagesizefromstring($data);
-    $extByType = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
-    if (!$info || !isset($extByType[$info[2]])) return null;
-
-    $path = tempnam(sys_get_temp_dir(), $prefix);
-    if ($path === false || file_put_contents($path, $data) === false) return null;
-    $tempFiles[] = $path;
-    return new CURLFile($path, $info['mime'], $prefix . "." . $extByType[$info[2]]);
-}
-
 $gender = (isset($_POST['gender']) && $_POST['gender'] === 'female') ? 'female' : 'male';
 
 // ── Person image: uploaded photo or a default model ──────────────
 $uploadedTmp = null;
+$personFile = null;
+$personUrl = null;
 if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
     $info = @getimagesize($_FILES['image']['tmp_name']);
     $allowed = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
@@ -97,8 +60,8 @@ if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
     [$code, $model] = apiGet("/tryon-models/" . $_POST['model_id']);
     if ($code === 404) fail("MODEL_NOT_FOUND");
     if ($code !== 200 || empty($model['image_url'])) fail("CATALOG_UNAVAILABLE");
-    $personFile = downloadImage($model['image_url'], "person");
-    if (!$personFile) fail("MODEL_NOT_FOUND");
+    // The PC downloads the model photo itself, so only the link is sent
+    $personUrl = $model['image_url'];
 } else {
     fail("NO_IMAGE");
 }
@@ -111,20 +74,22 @@ if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $productId)) fail("NO_PRODUCT");
 if ($code === 404) fail("PRODUCT_NOT_FOUND");
 if ($code !== 200 || !is_array($product)) fail("CATALOG_UNAVAILABLE");
 
-$clothFile = downloadImage($product['image_url'] ?? null, "cloth");
-if (!$clothFile) fail("CLOTH_IMAGE_FAILED");
+// The PC downloads the outfit photo itself, so only the link is sent
+$clothUrl = $product['image_url'] ?? null;
+if (!is_string($clothUrl) || stripos($clothUrl, 'https://') !== 0) fail("CLOTH_IMAGE_FAILED");
 
 // ── Call the backend ──────────────────────────────────────────────
 $ch = curl_init();
 curl_setopt_array($ch, [
     CURLOPT_URL            => BACKEND_URL,
     CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => [
+    CURLOPT_POSTFIELDS     => array_filter([
         'person'     => $personFile,
-        'cloth'      => $clothFile,
+        'person_url' => $personUrl,
+        'cloth_url'  => $clothUrl,
         'product_id' => $productId,
         'gender'     => $gender,
-    ],
+    ], fn($v) => $v !== null),
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_TIMEOUT        => 300,
     CURLOPT_HTTPHEADER     => ['ngrok-skip-browser-warning: true'],

@@ -4,6 +4,10 @@ import uuid, os, shutil, json, asyncio
 import httpx
 from datetime import datetime
 from fastapi.staticfiles import StaticFiles
+try:
+    from fetch_image import fetch_image, ImageFetchError          # uvicorn main:app (inside backend/)
+except ImportError:
+    from backend.fetch_image import fetch_image, ImageFetchError  # uvicorn backend.main:app
 
 app = FastAPI()
 
@@ -85,9 +89,13 @@ async def run_comfyui_and_upload(person_path: str, cloth_path: str, request_id: 
 @app.post("/tryon")
 async def tryon(
     background_tasks: BackgroundTasks,
-    person: UploadFile = File(...),
     gender: str = Form(...),
-    # New: the website sends the outfit photo itself (it comes from the catalog API).
+    # Person: the user's own photo (uploaded), or a link to a default model photo.
+    person: UploadFile | None = File(None),
+    person_url: str | None = Form(None),
+    # Outfit: a link to the catalog photo (this PC downloads it itself),
+    # or the photo uploaded directly.
+    cloth_url: str | None = Form(None),
     cloth: UploadFile | None = File(None),
     product_id: str | None = Form(None),
     # Old: name of a file in this repo's assets folder. Kept for older clients.
@@ -95,15 +103,29 @@ async def tryon(
 ):
     request_id = str(uuid.uuid4())
 
-    # Save person image (either uploaded or default)
+    # Save person image (uploaded photo, or downloaded from a link)
     person_filename = f"person_{request_id}.png"
     person_path = os.path.join(INPUT_DIR, person_filename)
-    with open(person_path, "wb") as f:
-        shutil.copyfileobj(person.file, f)
-
     cloth_filename = f"cloth_{request_id}.png"
     cloth_path = os.path.join(INPUT_DIR, cloth_filename)
-    if cloth is not None:
+    try:
+        if person is not None:
+            with open(person_path, "wb") as f:
+                shutil.copyfileobj(person.file, f)
+        elif person_url:
+            await fetch_image(person_url, person_path)
+        else:
+            return JSONResponse(status_code=400, content={"error": "NO_IMAGE"})
+
+        if cloth_url:
+            await fetch_image(cloth_url, cloth_path)
+    except ImageFetchError as e:
+        print(datetime.now(), f"Image download failed for {request_id}: {e}")
+        return JSONResponse(status_code=400, content={"error": str(e)})
+
+    if cloth_url:
+        pass
+    elif cloth is not None:
         with open(cloth_path, "wb") as f:
             shutil.copyfileobj(cloth.file, f)
     elif shirt:

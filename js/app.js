@@ -338,6 +338,11 @@ const ERROR_MESSAGES = {
     BACKEND_OFFLINE: "The try-on server is offline right now. Please try again later.",
     BACKEND_OUTDATED: "The try-on server needs an update. Please try again later.",
     GENERATION_FAILED: "The try-on could not be generated. Please try again.",
+    BAD_IMAGE_URL: "The outfit photo link is not valid. Please try another outfit.",
+    IMAGE_HOST_NOT_ALLOWED: "The outfit photo could not be loaded. Please try another outfit.",
+    IMAGE_HOST_NOT_FOUND: "The outfit photo could not be loaded. Please try another outfit.",
+    IMAGE_TOO_LARGE: "The photo is too large. Please use a smaller one.",
+    INPUT_DOWNLOAD_FAILED: "The outfit photo could not be loaded. Please try another outfit.",
     IMAGE_DOWNLOAD_FAILED: "The result was generated but could not be downloaded. Please try again.",
     NOT_AN_IMAGE: "The try-on server returned an invalid image. Please try again.",
 };
