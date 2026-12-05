@@ -82,6 +82,7 @@ NORMALIZE = {
         {
             "name": ("VARCHAR(150) NULL", None),
             "slug": ("VARCHAR(160) NOT NULL", None),
+            "parent_category_id": ("INT NULL", None),
             "is_active": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
         },
         ["slug"],
@@ -206,6 +207,10 @@ def _normalize_existing_tables(cur) -> None:
         for column, (definition, null_value) in columns.items():
             if column not in existing:
                 continue
+            is_text = existing[column]["DATA_TYPE"] in ("varchar", "char", "text", "tinytext", "mediumtext")
+            if is_text and definition.split("(")[0].split()[0] in ("INT", "TINYINT", "DECIMAL"):
+                # CSV imports store missing numbers as '' which can't become a number.
+                cur.execute(f"UPDATE `{table}` SET `{column}` = NULL WHERE TRIM(`{column}`) = ''")
             if null_value is not None:
                 cur.execute(f"UPDATE `{table}` SET `{column}` = %s WHERE `{column}` IS NULL", (null_value,))
             cur.execute(f"ALTER TABLE `{table}` MODIFY `{column}` {definition}")

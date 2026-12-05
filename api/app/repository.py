@@ -211,7 +211,22 @@ def list_categories() -> list[dict]:
             ORDER BY c.sort_order ASC, c.name ASC
             """
         )
-        return [{**r, "product_count": int(r["product_count"])} for r in cur.fetchall()]
+        return [
+            {
+                **r,
+                "product_count": int(r["product_count"]),
+                "parent_category_id": _int_or_none(r["parent_category_id"]),
+            }
+            for r in cur.fetchall()
+        ]
+
+
+def _int_or_none(value):
+    """Older tables may hold '' or text where a number belongs."""
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def list_brands(search: str | None) -> list[dict]:
