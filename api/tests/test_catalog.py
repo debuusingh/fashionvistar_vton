@@ -110,3 +110,31 @@ def test_seed_is_idempotent(client):
 
     manage.seed(include_myntra=True)
     assert client.get("/products").json()["pagination"]["total"] == 68
+
+
+def test_database_errors_keep_cors_headers(client, db_cursor):
+    db_cursor.execute("RENAME TABLE tryon_models TO tryon_models_tmp")
+    db_cursor.connection.commit()
+    try:
+        r = client.get("/tryon-models", headers={"Origin": "https://fashionvistar.com"})
+        assert r.status_code == 500
+        assert r.json() == {"detail": "Database error"}
+        assert r.headers["access-control-allow-origin"] == "*"
+    finally:
+        db_cursor.execute("RENAME TABLE tryon_models_tmp TO tryon_models")
+
+
+def test_unreachable_database_is_503_with_cors(client, monkeypatch):
+    import pymysql
+
+    from app import db
+
+    def refuse():
+        raise pymysql.err.OperationalError(2003, "Can't connect to MySQL server")
+
+    monkeypatch.setattr(db, "connect", refuse)
+    r = client.get("/products", headers={"Origin": "https://fashionvistar.com"})
+    assert r.status_code == 503 and r.headers["access-control-allow-origin"] == "*"
+    h = client.get("/health")
+    assert h.status_code == 503 and h.json()["database"] == "unavailable (MySQL error 2003)"
+    assert client.get("/").status_code == 200
