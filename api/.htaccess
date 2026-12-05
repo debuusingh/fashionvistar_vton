@@ -1,0 +1,3 @@
+# This folder is the Python API, deployed on Render, not on Hostinger.
+# If the whole repo is uploaded to Hostinger, never serve these files.
+Require all denied

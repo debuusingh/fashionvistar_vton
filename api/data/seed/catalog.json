@@ -1,0 +1,252 @@
+{
+  "brands": [
+    {
+      "name": "FashionVistar",
+      "slug": "fashionvistar"
+    }
+  ],
+  "categories": [
+    {
+      "name": "Men",
+      "slug": "men",
+      "sort_order": 1
+    },
+    {
+      "name": "Women",
+      "slug": "women",
+      "sort_order": 2
+    },
+    {
+      "name": "Men's Shirts",
+      "slug": "men-shirts",
+      "parent": "men",
+      "sort_order": 1
+    },
+    {
+      "name": "Women's Dresses",
+      "slug": "women-dresses",
+      "parent": "women",
+      "sort_order": 1
+    },
+    {
+      "name": "Skirts & Palazzos",
+      "slug": "women-skirts-palazzos",
+      "parent": "women",
+      "sort_order": 2
+    }
+  ],
+  "tryon_models": [
+    {
+      "gender": "men",
+      "name": "Default male model",
+      "image": "models/men-default.jpg",
+      "is_default": true
+    },
+    {
+      "gender": "women",
+      "name": "Default female model",
+      "image": "models/women-default.jpg",
+      "is_default": true
+    }
+  ],
+  "products": [
+    {
+      "product_id": "FV-M1",
+      "name": "Classic Oxford Shirt",
+      "type": "Formal Shirt",
+      "price": 899,
+      "mrp": 1499,
+      "category": "men-shirts",
+      "image": "products/men/shirt1.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M2",
+      "name": "Slim Fit Polo",
+      "type": "Casual Polo",
+      "price": 649,
+      "mrp": 999,
+      "category": "men-shirts",
+      "image": "products/men/shirt2.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M3",
+      "name": "Linen Summer Shirt",
+      "type": "Casual Shirt",
+      "price": 799,
+      "mrp": 799,
+      "category": "men-shirts",
+      "image": "products/men/shirt3.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M4",
+      "name": "Denim Overshirt",
+      "type": "Overshirt",
+      "price": 1299,
+      "mrp": 1899,
+      "category": "men-shirts",
+      "image": "products/men/shirt4.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M5",
+      "name": "Mandarin Collar Kurta",
+      "type": "Ethnic Wear",
+      "price": 1099,
+      "mrp": 1599,
+      "category": "men-shirts",
+      "image": "products/men/shirt5.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M6",
+      "name": "Striped Button-Down",
+      "type": "Casual Shirt",
+      "price": 599,
+      "mrp": 899,
+      "category": "men-shirts",
+      "image": "products/men/shirt6.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-M7",
+      "name": "Formal Blazer Shirt",
+      "type": "Formal Shirt",
+      "price": 1599,
+      "mrp": 2499,
+      "category": "men-shirts",
+      "image": "products/men/shirt7.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W1",
+      "name": "Floral Wrap Dress",
+      "type": "Casual Dress",
+      "price": 1199,
+      "mrp": 1799,
+      "category": "women-dresses",
+      "image": "products/women/dress1.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W2",
+      "name": "A-Line Midi Dress",
+      "type": "Formal Dress",
+      "price": 1499,
+      "mrp": 2299,
+      "category": "women-dresses",
+      "image": "products/women/dress2.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W3",
+      "name": "Boho Maxi Dress",
+      "type": "Boho Dress",
+      "price": 1099,
+      "mrp": 1599,
+      "category": "women-dresses",
+      "image": "products/women/dress3.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W4",
+      "name": "Silk Evening Gown",
+      "type": "Gown",
+      "price": 3499,
+      "mrp": 4999,
+      "category": "women-dresses",
+      "image": "products/women/dress4.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W5",
+      "name": "Kurti Co-ord Set",
+      "type": "Ethnic Wear",
+      "price": 999,
+      "mrp": 1499,
+      "category": "women-dresses",
+      "image": "products/women/dress5.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W6",
+      "name": "Denim Shirt Dress",
+      "type": "Casual Dress",
+      "price": 1299,
+      "mrp": 1299,
+      "category": "women-dresses",
+      "image": "products/women/dress6.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W7",
+      "name": "Printed Palazzo Set",
+      "type": "Ethnic Wear",
+      "price": 849,
+      "mrp": 1299,
+      "category": "women-dresses",
+      "image": "products/women/dress7.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W8",
+      "name": "Off-Shoulder Bodycon",
+      "type": "Party Dress",
+      "price": 1799,
+      "mrp": 2699,
+      "category": "women-dresses",
+      "image": "products/women/dress8.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W9",
+      "name": "Linen Jumpsuit",
+      "type": "Jumpsuit",
+      "price": 1399,
+      "mrp": 1999,
+      "category": "women-dresses",
+      "image": "products/women/dress9.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W10",
+      "name": "Ruffle Saree Gown",
+      "type": "Fusion Wear",
+      "price": 2499,
+      "mrp": 3499,
+      "category": "women-dresses",
+      "image": "products/women/dress10.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    },
+    {
+      "product_id": "FV-W11",
+      "name": "Puff Sleeve Maxi Dress",
+      "type": "Casual Dress",
+      "price": 1349,
+      "mrp": 1999,
+      "category": "women-dresses",
+      "image": "products/women/dress11.jpg",
+      "tryon_supported": true,
+      "brand": "fashionvistar"
+    }
+  ]
+}

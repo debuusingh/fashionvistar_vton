@@ -1,0 +1,112 @@
+def test_root_and_health(client):
+    assert client.get("/").json()["status"] == "ok"
+    assert client.get("/health").json() == {"status": "ok", "database": "ok"}
+
+
+def test_home_page_men_grid(client):
+    r = client.get("/products", params={"category": "men", "tryon": "true", "sort": "featured", "limit": 50})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["pagination"]["total"] == 7
+    first = body["data"][0]
+    assert first["product_id"] == "FV-M1"
+    assert first["name"] == "Classic Oxford Shirt"
+    assert first["type"] == "Formal Shirt"
+    assert first["image_url"] == "https://api.example.test/media/products/men/shirt1.jpg"
+    assert first["discount_percent"] == 40.03
+    assert all(p["tryon_supported"] for p in body["data"])
+
+
+def test_parent_category_includes_children(client):
+    women = client.get("/products", params={"category": "women", "limit": 1}).json()
+    dresses = client.get("/products", params={"category": "women-dresses", "limit": 1}).json()
+    assert women["pagination"]["total"] == 61
+    assert dresses["pagination"]["total"] == 11
+
+
+def test_tryon_filter_excludes_myntra(client):
+    r = client.get("/products", params={"category": "women", "tryon": "true", "limit": 100}).json()
+    assert r["pagination"]["total"] == 11
+    assert {p["category_slug"] for p in r["data"]} == {"women-dresses"}
+
+
+def test_pagination(client):
+    page1 = client.get("/products", params={"limit": 30, "sort": "featured"}).json()
+    page3 = client.get("/products", params={"limit": 30, "page": 3, "sort": "featured"}).json()
+    assert page1["pagination"] == {"page": 1, "limit": 30, "total": 68, "has_more": True}
+    assert page3["pagination"]["has_more"] is False
+    assert len(page3["data"]) == 8
+
+
+def test_sorting_by_price(client):
+    data = client.get("/products", params={"sort": "price_asc", "limit": 100}).json()["data"]
+    prices = [p["price"] for p in data]
+    assert prices == sorted(prices)
+
+
+def test_size_and_price_filters(client):
+    data = client.get("/products", params={"size": "30", "max_price": 500, "limit": 100}).json()["data"]
+    assert data
+    assert all("30" in p["sizes"] and p["price"] <= 500 for p in data)
+
+
+def test_external_images_stay_absolute(client):
+    p = client.get("/products/37014679").json()
+    assert p["image_url"].startswith("https://assets.myntassets.com/")
+    assert p["images"] == [p["image_url"]]
+    assert p["discount_percent"] == 80.09  # recomputed from price/MRP, not the scraped value
+    assert p["brand_slug"] == "zwerlon"
+
+
+def test_product_not_found(client):
+    assert client.get("/products/does-not-exist").status_code == 404
+
+
+def test_inactive_products_are_hidden(client, db_cursor):
+    db_cursor.execute("UPDATE products SET is_active = 0 WHERE product_id = 'FV-M7'")
+    db_cursor.connection.commit()
+    try:
+        assert client.get("/products/FV-M7").status_code == 404
+        assert client.get("/products", params={"category": "men"}).json()["pagination"]["total"] == 6
+    finally:
+        db_cursor.execute("UPDATE products SET is_active = 1 WHERE product_id = 'FV-M7'")
+
+
+def test_search_escapes_wildcards(client):
+    assert client.get("/search", params={"q": "%"}).json()["result_count"] == 0
+    r = client.get("/search", params={"q": "oxford"}).json()
+    assert r["result_count"] == 1 and r["query"] == "oxford"
+
+
+def test_categories_and_brands(client):
+    cats = {c["slug"]: c for c in client.get("/categories").json()["data"]}
+    assert cats["women"]["product_count"] == 61
+    assert cats["men-shirts"]["parent_category_id"] == cats["men"]["category_id"]
+    brands = client.get("/brands", params={"search": "zwer"}).json()["data"]
+    assert [b["slug"] for b in brands] == ["zwerlon"]
+    assert client.get("/brands/zwerlon/products").json()["pagination"]["total"] == 4
+    assert client.get("/categories/men-shirts/products").json()["pagination"]["total"] == 7
+    assert client.get("/categories/nope/products").status_code == 404
+
+
+def test_tryon_models(client):
+    data = client.get("/tryon-models", params={"gender": "women"}).json()["data"]
+    assert len(data) == 1
+    assert data[0]["image_url"] == "https://api.example.test/media/models/women-default.jpg"
+    assert data[0]["is_default"] is True
+    assert client.get(f"/tryon-models/{data[0]['id']}").json()["gender"] == "women"
+    assert client.get("/tryon-models/9999").status_code == 404
+    assert client.get("/tryon-models", params={"gender": "kids"}).status_code == 422
+
+
+def test_media_files_are_served(client):
+    r = client.get("/media/products/women/dress1.jpg")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert client.get("/media/../app/config.py").status_code == 404
+
+
+def test_seed_is_idempotent(client):
+    from scripts import manage
+
+    manage.seed(include_myntra=True)
+    assert client.get("/products").json()["pagination"]["total"] == 68
