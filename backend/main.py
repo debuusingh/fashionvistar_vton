@@ -83,8 +83,12 @@ async def run_comfyui_and_upload(person_path: str, cloth_path: str, request_id: 
 async def tryon(
     background_tasks: BackgroundTasks,
     person: UploadFile = File(...),
-    shirt: str = Form(...),
-    gender: str = Form(...)
+    gender: str = Form(...),
+    # New: the website sends the outfit photo itself (it comes from the catalog API).
+    cloth: UploadFile | None = File(None),
+    product_id: str | None = Form(None),
+    # Old: name of a file in this repo's assets folder. Kept for older clients.
+    shirt: str | None = Form(None),
 ):
     request_id = str(uuid.uuid4())
 
@@ -94,15 +98,19 @@ async def tryon(
     with open(person_path, "wb") as f:
         shutil.copyfileobj(person.file, f)
 
-    # Determine cloth image path
-    if gender.lower() == "female":
-        cloth_source = os.path.join(BASE_DIR, "assets/women", shirt)
-    else:
-        cloth_source = os.path.join(BASE_DIR, "assets/man", shirt)
-
     cloth_filename = f"cloth_{request_id}.png"
     cloth_path = os.path.join(INPUT_DIR, cloth_filename)
-    shutil.copy(cloth_source, cloth_path)
+    if cloth is not None:
+        with open(cloth_path, "wb") as f:
+            shutil.copyfileobj(cloth.file, f)
+    elif shirt:
+        folder = "assets/women" if gender.lower() == "female" else "assets/man"
+        cloth_source = os.path.join(BASE_DIR, folder, os.path.basename(shirt))
+        if not os.path.isfile(cloth_source):
+            return JSONResponse(status_code=400, content={"error": "CLOTH_NOT_FOUND"})
+        shutil.copy(cloth_source, cloth_path)
+    else:
+        return JSONResponse(status_code=400, content={"error": "NO_PRODUCT"})
 
     # Start background task
     # background_tasks.add_task(run_comfyui_and_upload, person_path, cloth_path, request_id)

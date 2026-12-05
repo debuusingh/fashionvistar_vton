@@ -297,3 +297,35 @@
 @media (max-width: 480px) {
     .shirts-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 }
+
+/* ── Catalog loading / error states ── */
+.grid-message {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 32px 16px;
+    color: #94a3b8;
+    font-size: 15px;
+    text-align: center;
+}
+.grid-spinner {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #334155;
+    border-top-color: #e2e8f0;
+    border-radius: 50%;
+    animation: grid-spin 0.8s linear infinite;
+}
+@keyframes grid-spin { to { transform: rotate(360deg); } }
+.grid-retry {
+    margin-left: 6px;
+    padding: 6px 14px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    background: transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+#userImage:not([src]) { visibility: hidden; }

@@ -7,6 +7,14 @@ const BACKEND_URL = "https://lustiness-patriarch-figure.ngrok-free.dev/tryon";
 // Result images may only be downloaded from this host
 const BACKEND_HOST = "lustiness-patriarch-figure.ngrok-free.dev";
 const MAX_RESULT_BYTES = 20 * 1024 * 1024;
+// FashionVistar catalog API (debuusingh/fvst_apis). Keep in sync with js/config.js.
+const API_BASE = "https://fashionvistar-api.onrender.com";
+const MAX_INPUT_BYTES = 15 * 1024 * 1024;
+
+$tempFiles = [];
+register_shutdown_function(function () use (&$tempFiles) {
+    foreach ($tempFiles as $f) @unlink($f);
+});
 
 function fail($code, $httpStatus = 200) {
     http_response_code($httpStatus);
@@ -14,10 +22,54 @@ function fail($code, $httpStatus = 200) {
     exit;
 }
 
-// Accept only plain file names like "shirt1.jpg" (no paths)
-function safeName($name) {
-    $name = basename((string)$name);
-    return preg_match('/^[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i', $name) ? $name : null;
+// GET a JSON document from the catalog API. Returns [httpCode, decodedBody].
+function apiGet($path) {
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL            => API_BASE . $path,
+        CURLOPT_RETURNTRANSFER => true,
+        // The free Render plan sleeps when idle and needs up to ~1 min to wake up
+        CURLOPT_TIMEOUT        => 75,
+        CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+        CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return [$code, $body === false ? null : json_decode($body, true)];
+}
+
+// Download an image URL that came from the catalog API into a temp file.
+// Returns a CURLFile ready to forward to the try-on backend, or null.
+function downloadImage($url, $prefix) {
+    global $tempFiles;
+    $scheme = strtolower(parse_url((string)$url, PHP_URL_SCHEME) ?? '');
+    if (!in_array($scheme, ['http', 'https'], true)) return null;
+
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL            => $url,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 3,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+        CURLOPT_USERAGENT      => 'FashionVistar/1.0',
+    ]);
+    $data = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($data === false || $code !== 200 || $data === '' || strlen($data) > MAX_INPUT_BYTES) return null;
+    $info = @getimagesizefromstring($data);
+    $extByType = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+    if (!$info || !isset($extByType[$info[2]])) return null;
+
+    $path = tempnam(sys_get_temp_dir(), $prefix);
+    if ($path === false || file_put_contents($path, $data) === false) return null;
+    $tempFiles[] = $path;
+    return new CURLFile($path, $info['mime'], $prefix . "." . $extByType[$info[2]]);
 }
 
 $gender = (isset($_POST['gender']) && $_POST['gender'] === 'female') ? 'female' : 'male';
@@ -40,29 +92,40 @@ if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
     }
     $uploadedTmp = $target;
     $personFile = new CURLFile($target, $info['mime'], basename($target));
-} elseif (!empty($_POST['default_image'])) {
-    $defaultImage = safeName($_POST['default_image']);
-    $defaultPath = $defaultImage ? __DIR__ . "/assets/person/" . $defaultImage : null;
-    if (!$defaultPath || !is_file($defaultPath)) {
-        fail("DEFAULT_IMAGE_NOT_FOUND");
-    }
-    $personFile = new CURLFile($defaultPath);
+} elseif (isset($_POST['model_id']) && ctype_digit((string)$_POST['model_id'])) {
+    // Default model photo, looked up in the catalog API (never a client-supplied URL)
+    [$code, $model] = apiGet("/tryon-models/" . $_POST['model_id']);
+    if ($code === 404) fail("MODEL_NOT_FOUND");
+    if ($code !== 200 || empty($model['image_url'])) fail("CATALOG_UNAVAILABLE");
+    $personFile = downloadImage($model['image_url'], "person");
+    if (!$personFile) fail("MODEL_NOT_FOUND");
 } else {
     fail("NO_IMAGE");
 }
 
-// ── Cloth ─────────────────────────────────────────────────────────
-$shirt = safeName($_POST['shirt'] ?? "");
-if (!$shirt) fail("NO_SHIRT");
-$clothFolder = $gender === 'female' ? 'women' : 'man';
-if (!is_file(__DIR__ . "/assets/$clothFolder/$shirt")) fail("CLOTH_NOT_FOUND");
+// ── Cloth: product photo from the catalog API ─────────────────────
+$productId = (string)($_POST['product_id'] ?? "");
+if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $productId)) fail("NO_PRODUCT");
+
+[$code, $product] = apiGet("/products/" . rawurlencode($productId));
+if ($code === 404) fail("PRODUCT_NOT_FOUND");
+if ($code !== 200 || !is_array($product)) fail("CATALOG_UNAVAILABLE");
+if (empty($product['tryon_supported'])) fail("PRODUCT_NOT_TRYON");
+
+$clothFile = downloadImage($product['image_url'] ?? null, "cloth");
+if (!$clothFile) fail("CLOTH_IMAGE_FAILED");
 
 // ── Call the backend ──────────────────────────────────────────────
 $ch = curl_init();
 curl_setopt_array($ch, [
     CURLOPT_URL            => BACKEND_URL,
     CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => ['person' => $personFile, 'shirt' => $shirt, 'gender' => $gender],
+    CURLOPT_POSTFIELDS     => [
+        'person'     => $personFile,
+        'cloth'      => $clothFile,
+        'product_id' => $productId,
+        'gender'     => $gender,
+    ],
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_TIMEOUT        => 300,
     CURLOPT_HTTPHEADER     => ['ngrok-skip-browser-warning: true'],
