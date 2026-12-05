@@ -46,10 +46,22 @@ settings.media_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
 
+# Database problems are answered here (inside the CORS middleware) so the
+# browser still sees a readable JSON error instead of a CORS failure, and the
+# Render log shows exactly what went wrong.
 @app.exception_handler(pymysql.err.OperationalError)
 async def database_unavailable(request: Request, exc: pymysql.err.OperationalError):
+    # e.g. (2003) can't connect: host/IP not allowed in Hostinger Remote MySQL,
+    #      (1045) access denied: wrong DB_USER / DB_PASSWORD
     logger.error("Database unavailable on %s %s: %s", request.method, request.url.path, exc)
     return JSONResponse(status_code=503, content={"detail": "Database is unavailable, please try again shortly"})
+
+
+@app.exception_handler(pymysql.err.MySQLError)
+async def database_error(request: Request, exc: pymysql.err.MySQLError):
+    # e.g. (1146) table doesn't exist: run `python -m scripts.manage migrate`
+    logger.error("Database error on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=500, content={"detail": "Database error"})
 
 
 @app.get("/", tags=["health"], summary="Service info")
@@ -57,7 +69,7 @@ def root():
     return {"status": "ok", "message": "FashionVistar API is running", "version": __version__, "docs": "/docs"}
 
 
-@app.get("/health", tags=["health"], summary="Liveness and database check")
+@app.get("/health", tags=["health"], summary="Database check")
 def health():
     try:
         with get_db() as cur:
@@ -66,6 +78,9 @@ def health():
         database = "ok"
     except Exception as exc:  # noqa: BLE001 - report any DB failure as unhealthy
         logger.warning("Health check DB failure: %s", exc)
-        database = "unavailable"
+        # Only the MySQL error number (e.g. 2003, 1045, 1146), never the message,
+        # which can contain the DB user name.
+        code = exc.args[0] if getattr(exc, "args", None) else None
+        database = f"unavailable (MySQL error {code})" if isinstance(code, int) else "unavailable"
     status = 200 if database == "ok" else 503
     return JSONResponse(status_code=status, content={"status": "ok" if status == 200 else "degraded", "database": database})

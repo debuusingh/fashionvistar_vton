@@ -10,7 +10,9 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
-    healthCheckPath: /health
+    # "/" only checks the app is up. Don't use /health here: if the database is
+    # unreachable Render would refuse to route any traffic to the service.
+    healthCheckPath: /
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
