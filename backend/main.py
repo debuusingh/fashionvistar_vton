@@ -1,5 +1,3 @@
-from fileinput import filename
-
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
 from fastapi.responses import JSONResponse
 import uuid, os, shutil, json, asyncio
@@ -36,11 +34,16 @@ async def run_comfyui_and_upload(person_path: str, cloth_path: str, request_id: 
             print(datetime.now(), f"Prompt {prompt_id} for request {request_id}")
 
             # Wait for completion (same polling)
+            # Give up after ~4.5 minutes so the website gets an answer
+            # before its own 300 s limit.
+            deadline = asyncio.get_running_loop().time() + 270
             while True:
                 history = await client.get(f"{COMFYUI}/history/{prompt_id}")
                 history_json = history.json()
                 if prompt_id in history_json:
                     break
+                if asyncio.get_running_loop().time() > deadline:
+                    raise Exception(f"ComfyUI timed out on prompt {prompt_id}")
                 await asyncio.sleep(0.5)
 
             outputs = history_json[prompt_id]["outputs"]
@@ -117,6 +120,8 @@ async def tryon(
 
     # return JSONResponse(content={"request_id": request_id})
     image_name = await run_comfyui_and_upload(person_path, cloth_path,request_id)
+    if not image_name:
+        return JSONResponse(status_code=502, content={"error": "GENERATION_FAILED"})
     image_url =  f"https://lustiness-patriarch-figure.ngrok-free.dev/comfy-output/{image_name}"
 
     
