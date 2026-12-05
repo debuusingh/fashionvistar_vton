@@ -432,6 +432,11 @@ def seed(include_myntra: bool) -> None:
             for i, p in enumerate(_myntra_products(SEED_DIR / "myntra_inventory.json")):
                 try:
                     with conn.cursor() as cur:
+                        # Products already in the database belong to the owner:
+                        # never overwrite their flags, category or photos.
+                        cur.execute("SELECT 1 FROM products WHERE product_id = %s", (p["product_id"],))
+                        if cur.fetchone():
+                            continue
                         brand_id = _upsert_brand(cur, p["brand_name"], slugify(p["brand_name"]))
                         _upsert_product(cur, p, brand_id, _category_id(cur, p["category"]), 1000 + i)
                     conn.commit()

@@ -70,8 +70,10 @@ def test_migrate_upgrades_csv_imported_legacy_tables(client):
 
         legacy = client.get("/products/37014679").json()
         assert legacy["brand"] == "ZWERLON"
-        assert legacy["category_slug"] == "women-skirts-palazzos"
-        assert legacy["image_url"].startswith("https://assets.myntassets.com/")
+        # The owner's existing product is left exactly as it was (the Myntra
+        # seed only adds products that are missing).
+        assert legacy["price"] == 398 and legacy["tryon_supported"] is False
+        assert legacy["image_url"] is None
         assert client.get("/products").json()["pagination"]["total"] == 68  # no duplicates
 
         # Sign-up works with the BIGINT users table (no foreign key type clash).
