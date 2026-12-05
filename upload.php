@@ -110,7 +110,6 @@ if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $productId)) fail("NO_PRODUCT");
 [$code, $product] = apiGet("/products/" . rawurlencode($productId));
 if ($code === 404) fail("PRODUCT_NOT_FOUND");
 if ($code !== 200 || !is_array($product)) fail("CATALOG_UNAVAILABLE");
-if (empty($product['tryon_supported'])) fail("PRODUCT_NOT_TRYON");
 
 $clothFile = downloadImage($product['image_url'] ?? null, "cloth");
 if (!$clothFile) fail("CLOTH_IMAGE_FAILED");

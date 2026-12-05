@@ -70,8 +70,10 @@ def test_migrate_upgrades_csv_imported_legacy_tables(client):
 
         legacy = client.get("/products/37014679").json()
         assert legacy["brand"] == "ZWERLON"
-        assert legacy["category_slug"] == "women-skirts-palazzos"
-        assert legacy["image_url"].startswith("https://assets.myntassets.com/")
+        # The owner's existing product is left exactly as it was (the Myntra
+        # seed only adds products that are missing).
+        assert legacy["price"] == 398 and legacy["tryon_supported"] is False
+        assert legacy["image_url"] is None
         assert client.get("/products").json()["pagination"]["total"] == 68  # no duplicates
 
         # Sign-up works with the BIGINT users table (no foreign key type clash).
@@ -105,8 +107,12 @@ def test_api_startup_migrates_and_seeds_an_empty_database(client):
     drop_all_tables()
     try:
         with TestClient(app) as started:  # runs the startup hook
-            r = started.get("/products", params={"category": "men", "tryon": "true"})
-            assert r.status_code == 200 and r.json()["pagination"]["total"] == 7
+            # The live site shows the owner's products (here: the Myntra items),
+            # not the 18 demo outfits.
+            r = started.get("/products", params={"gender": "women", "has_image": "true"})
+            assert r.status_code == 200 and r.json()["pagination"]["total"] == 50
+            assert started.get("/products", params={"gender": "men"}).json()["pagination"]["total"] == 0
+            assert started.get("/products/FV-M1").status_code == 404
             assert started.get("/tryon-models").json()["data"]
     finally:
         drop_all_tables()
@@ -154,10 +160,9 @@ def test_int_product_id_in_image_table_is_repaired(client):
         conn.close()
 
     try:
-        from app.main import run_startup_migrations
-
-        run_startup_migrations()
-        run_startup_migrations()  # second start: nothing to redo
+        manage.migrate()
+        manage.seed(include_myntra=True)
+        manage.migrate()  # second run: nothing to redo
 
         men = client.get("/products", params={"category": "men", "tryon": "true", "sort": "featured"}).json()["data"]
         women = client.get("/products", params={"category": "women", "tryon": "true", "sort": "featured"}).json()["data"]

@@ -53,12 +53,13 @@ async function apiGet(path, params = {}) {
     }
 }
 
-// Fetch every try-on product of a section, following pagination.
+// Fetch every product of a section (men / women) that has a photo,
+// following pagination.
 async function fetchSection(section) {
     const products = [];
     for (let page = 1; page <= 20; page++) {
         const body = await apiGet("/products", {
-            category: section, tryon: "true", sort: "featured", limit: 100, page,
+            gender: section, has_image: "true", sort: "featured", limit: 100, page,
         });
         products.push(...body.data);
         if (!body.pagination.has_more) break;

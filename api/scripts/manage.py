@@ -38,8 +38,29 @@ REQUIRED_COLUMNS = {
         "sort_order": "INT NOT NULL DEFAULT 0",
     },
     "brands": {"is_active": "TINYINT(1) NOT NULL DEFAULT 1"},
-    "products_image": {"sort_order": "INT NOT NULL DEFAULT 0"},
+    "products_image": {
+        "is_primary": "TINYINT(1) NOT NULL DEFAULT 0",
+        "sort_order": "INT NOT NULL DEFAULT 0",
+    },
+    "products_size": {"sort_order": "INT NOT NULL DEFAULT 0"},
 }
+# Every column the seed writes, so an older table missing one gets it added
+# instead of failing the whole seed with "(1054) Unknown column".
+for _table, _cols in {
+    "products": {
+        "mrp": "DECIMAL(10,2) NULL", "discount_percent": "DECIMAL(6,2) NULL", "rating": "DECIMAL(3,2) NULL",
+        "rating_count": "INT NOT NULL DEFAULT 0", "in_stock": "TINYINT(1) NOT NULL DEFAULT 1",
+        "category_id": "INT NULL", "product_url": "VARCHAR(1024) NULL", "scraped_at": "DATETIME NULL",
+    },
+    "categories": {"parent_category_id": "INT NULL"},
+}.items():
+    for _col, _definition in _cols.items():
+        REQUIRED_COLUMNS[_table].setdefault(_col, _definition)
+
+# Tables the seed inserts into. Extra columns there that are NOT NULL without
+# a default (common after a CSV import) would make every insert fail, so
+# migrate lets them be empty.
+SEEDED_TABLES = ["brands", "categories", "products", "products_image", "products_size", "tryon_models"]
 
 # Tables imported by hand (e.g. from a CSV in phpMyAdmin) get guessed column
 # types: product_id INT, brand name VARCHAR(23), no AUTO_INCREMENT, no
@@ -61,6 +82,7 @@ NORMALIZE = {
         {
             "name": ("VARCHAR(150) NULL", None),
             "slug": ("VARCHAR(160) NOT NULL", None),
+            "parent_category_id": ("INT NULL", None),
             "is_active": ("TINYINT(1) NOT NULL DEFAULT 1", 1),
         },
         ["slug"],
@@ -185,6 +207,10 @@ def _normalize_existing_tables(cur) -> None:
         for column, (definition, null_value) in columns.items():
             if column not in existing:
                 continue
+            is_text = existing[column]["DATA_TYPE"] in ("varchar", "char", "text", "tinytext", "mediumtext")
+            if is_text and definition.split("(")[0].split()[0] in ("INT", "TINYINT", "DECIMAL"):
+                # CSV imports store missing numbers as '' which can't become a number.
+                cur.execute(f"UPDATE `{table}` SET `{column}` = NULL WHERE TRIM(`{column}`) = ''")
             if null_value is not None:
                 cur.execute(f"UPDATE `{table}` SET `{column}` = %s WHERE `{column}` IS NULL", (null_value,))
             cur.execute(f"ALTER TABLE `{table}` MODIFY `{column}` {definition}")
@@ -218,6 +244,25 @@ def _normalize_existing_tables(cur) -> None:
                 print(f"  removed {cur.rowcount} rows from {table} that belong to no product")
 
 
+def _relax_required_extra_columns(cur) -> None:
+    for table in SEEDED_TABLES:
+        cur.execute(
+            """
+            SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND IS_NULLABLE = 'NO'
+              AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%%auto_increment%%'
+            """,
+            (table,),
+        )
+        written = set(REQUIRED_COLUMNS.get(table, {})) | set(NORMALIZE.get(table, (None, {}, []))[1]) | {
+            "product_id", "name", "slug", "image_url", "size", "price", "brand_id", "gender",
+        }
+        for row in cur.fetchall():
+            if row["COLUMN_NAME"] not in written:
+                print(f"  letting {table}.{row['COLUMN_NAME']} be empty")
+                cur.execute(f"ALTER TABLE `{table}` MODIFY `{row['COLUMN_NAME']}` {row['COLUMN_TYPE']} NULL")
+
+
 def migrate() -> None:
     conn = connect()
     try:
@@ -231,6 +276,7 @@ def migrate() -> None:
                     if column not in existing:
                         print(f"  adding {table}.{column}")
                         cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
+            _relax_required_extra_columns(cur)
         conn.commit()
     finally:
         conn.close()
@@ -348,7 +394,10 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def seed(include_myntra: bool) -> None:
+def seed(include_myntra: bool, include_demo: bool = True) -> None:
+    """include_demo: also load the 18 demo outfits (FV-M1.., FV-W1..) that
+    used to be hardcoded in the website. Tests use them; the live site hides
+    them (see hide_demo_products) and shows the owner's own products."""
     data = json.loads((SEED_DIR / "catalog.json").read_text(encoding="utf-8"))
     conn = connect()
     try:
@@ -379,39 +428,66 @@ def seed(include_myntra: bool) -> None:
                     (m["gender"], m["name"], m["image"], int(m.get("is_default", False))),
                 )
 
-            for i, p in enumerate(data["products"]):
+            demo = data["products"] if include_demo else []
+            for i, p in enumerate(demo):
                 _upsert_product(cur, p, brand_ids[p["brand"]], _category_id(cur, p["category"]), i)
-            count = len(data["products"])
-
-            if include_myntra:
-                for i, p in enumerate(_myntra_products(SEED_DIR / "myntra_inventory.json")):
-                    brand_id = _upsert_brand(cur, p["brand_name"], slugify(p["brand_name"]))
-                    _upsert_product(cur, p, brand_id, _category_id(cur, p["category"]), 1000 + i)
-                    count += 1
+            count = len(demo)
+        # The site's own catalog is saved on its own, so a problem with an
+        # optional Myntra item below can never undo it.
         conn.commit()
+
+        if include_myntra:
+            failed = []
+            for i, p in enumerate(_myntra_products(SEED_DIR / "myntra_inventory.json")):
+                try:
+                    with conn.cursor() as cur:
+                        # Products already in the database belong to the owner:
+                        # never overwrite their flags, category or photos.
+                        cur.execute("SELECT 1 FROM products WHERE product_id = %s", (p["product_id"],))
+                        if cur.fetchone():
+                            continue
+                        brand_id = _upsert_brand(cur, p["brand_name"], slugify(p["brand_name"]))
+                        _upsert_product(cur, p, brand_id, _category_id(cur, p["category"]), 1000 + i)
+                    conn.commit()
+                    count += 1
+                except Exception as exc:  # noqa: BLE001 - report and carry on with the next item
+                    conn.rollback()
+                    failed.append(p["product_id"])
+                    print(f"  could not load Myntra item {p['product_id']}: {exc}")
+            if failed:
+                print(f"seed: {len(failed)} Myntra items skipped")
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     print(f"seed: {count} products upserted")
 
 
 def already_seeded() -> bool:
-    """True when the try-on models exist and every catalog product has its photo."""
-    ids = [p["product_id"] for p in json.loads((SEED_DIR / "catalog.json").read_text(encoding="utf-8"))["products"]]
+    """True once the try-on models (always part of the seed) exist."""
     conn = connect()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS n FROM tryon_models")
-            if cur.fetchone()["n"] == 0:
-                return False
-            placeholders = ", ".join(["%s"] * len(ids))
-            cur.execute(
-                f"SELECT COUNT(DISTINCT product_id) AS n FROM products_image "
-                f"WHERE is_primary = 1 AND product_id IN ({placeholders})",
-                ids,
-            )
-            return cur.fetchone()["n"] == len(ids)
+            return cur.fetchone()["n"] > 0
     finally:
         conn.close()
+
+
+def hide_demo_products() -> int:
+    """Hide the demo outfits (FV-...) so the site shows only the owner's products."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE products SET is_active = 0 WHERE product_id LIKE 'FV-%' AND is_active = 1")
+            hidden = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    if hidden:
+        print(f"  hid {hidden} demo products")
+    return hidden
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -420,6 +496,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("migrate", help="create missing tables and columns")
     seed_cmd = sub.add_parser("seed", help="load seed data")
     seed_cmd.add_argument("--myntra", action="store_true", help="also load the scraped Myntra inventory")
+    seed_cmd.add_argument("--demo", action="store_true", help="also load the 18 demo outfits (FV-M1..)")
     seed_cmd.add_argument(
         "--if-needed",
         action="store_true",
@@ -434,7 +511,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.if_needed and already_seeded():
             print("seed: already seeded, leaving data as it is")
             return
-        seed(args.myntra)
+        seed(args.myntra, include_demo=args.demo)
 
 
 if __name__ == "__main__":

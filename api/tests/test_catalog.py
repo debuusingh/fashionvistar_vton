@@ -152,3 +152,40 @@ def test_schema_mismatch_is_500_not_503(client, monkeypatch):
     r = client.get("/products", headers={"Origin": "https://fashionvistar.com"})
     assert r.status_code == 500 and r.json() == {"detail": "Database error"}
     assert r.headers["access-control-allow-origin"] == "*"
+
+
+def test_gender_and_has_image_filters(client, db_cursor):
+    men = client.get("/products", params={"gender": "men", "limit": 100}).json()
+    women = client.get("/products", params={"gender": "women", "limit": 100}).json()
+    assert men["pagination"]["total"] == 7 and {p["gender"] for p in men["data"]} == {"men"}
+    assert women["pagination"]["total"] == 61
+    # A product with no category is placed by its name.
+    db_cursor.execute("UPDATE products SET category_id = NULL WHERE product_id IN ('FV-M1', '37014679')")
+    db_cursor.connection.commit()
+    try:
+        assert client.get("/products/FV-M1").json()["gender"] == "women"  # "Classic Oxford Shirt": no hint, default
+        assert client.get("/products/37014679").json()["gender"] == "women"  # "ZWERLON Women ..."
+    finally:
+        db_cursor.execute("UPDATE products SET category_id = (SELECT category_id FROM categories WHERE slug = 'men-shirts') WHERE product_id = 'FV-M1'")
+        db_cursor.execute("UPDATE products SET category_id = (SELECT category_id FROM categories WHERE slug = 'women-skirts-palazzos') WHERE product_id = '37014679'")
+        db_cursor.connection.commit()
+
+    db_cursor.execute("DELETE FROM products_image WHERE product_id = 'FV-W1'")
+    db_cursor.connection.commit()
+    try:
+        r = client.get("/products", params={"gender": "women", "has_image": "true", "limit": 100}).json()
+        assert r["pagination"]["total"] == 60
+    finally:
+        db_cursor.execute(
+            "INSERT INTO products_image (product_id, image_url, is_primary) VALUES ('FV-W1', 'products/women/dress1.jpg', 1)"
+        )
+
+
+def test_hide_demo_products(client, db_cursor):
+    from scripts import manage
+
+    try:
+        assert manage.hide_demo_products() == 18
+        assert client.get("/products").json()["pagination"]["total"] == 50
+    finally:
+        db_cursor.execute("UPDATE products SET is_active = 1 WHERE product_id LIKE 'FV-%'")
