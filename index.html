@@ -47,6 +47,8 @@
     <!-- ── Main App ── -->
     <div class="container">
 
+        <div class="account-bar" id="accountBox"></div>
+
         <div class="header">
             <h1>FashionVistar</h1>
             <p>AI Powered Virtual Try-On</p>
@@ -147,10 +149,52 @@
         <button id="generateBtn" onclick="generateTryOn()">
             Generate Virtual Try-On
         </button>
+        <p class="quota-text" id="quotaText"></p>
 
     </div>
 
+    <!-- ── Sign-in ── -->
+    <div class="fv-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+        <div class="fv-modal-card">
+            <button class="fv-modal-close" data-close="authModal" aria-label="Close">&#x2715;</button>
+            <h2 id="authTitle">Sign in</h2>
+            <p class="fv-modal-sub" id="authMessage">Sign in to try outfits on.</p>
+            <div id="googleBox">
+                <div id="googleBtn" class="google-btn"></div>
+                <div class="fv-divider"><span>or</span></div>
+            </div>
+            <form id="authForm" autocomplete="on">
+                <label id="authNameRow" style="display:none">Name
+                    <input id="authName" type="text" maxlength="150" autocomplete="name">
+                </label>
+                <label>Email
+                    <input id="authEmail" type="email" required autocomplete="email">
+                </label>
+                <label>Password
+                    <input id="authPassword" type="password" required minlength="8" maxlength="72" autocomplete="current-password">
+                </label>
+                <p class="fv-error" id="authError" role="alert"></p>
+                <button type="submit" id="authSubmit" class="fv-primary">Sign in</button>
+            </form>
+            <p class="fv-switch" id="authSwitch"></p>
+        </div>
+    </div>
+
+    <!-- ── Pro prompt ── -->
+    <div class="fv-modal" id="proModal" role="dialog" aria-modal="true" aria-labelledby="proTitle">
+        <div class="fv-modal-card">
+            <button class="fv-modal-close" data-close="proModal" aria-label="Close">&#x2715;</button>
+            <h2 id="proTitle">Go Pro for unlimited fast try-ons</h2>
+            <p class="fv-modal-sub">You have used today's free fast try-ons, and our standard engine is busy right now.
+                Pro gives you unlimited fast try-ons, any time.</p>
+            <button id="proBtn" class="fv-primary">I want Pro</button>
+            <p id="proThanks" class="fv-thanks" style="display:none">Thanks! We'll let you know as soon as Pro is ready.
+                Your free fast try-ons reset tomorrow.</p>
+        </div>
+    </div>
+
     <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

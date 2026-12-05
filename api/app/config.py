@@ -42,6 +42,13 @@ class Settings:
     # absolute image URLs. Leave empty to use the URL of each request.
     public_base_url: str = field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "").rstrip("/"))
 
+    # Fast try-on through FASHN (https://fashn.ai). With no key, every try-on
+    # goes to the PC backend.
+    fashn_api_key: str = field(default_factory=lambda: os.getenv("FASHN_API_KEY", "").strip())
+    fast_tryon_daily_limit: int = field(default_factory=lambda: int(os.getenv("FAST_TRYON_DAILY_LIMIT", "5")))
+    # The "day" for the daily allowance starts at midnight in this time zone.
+    tryon_timezone: str = field(default_factory=lambda: os.getenv("TRYON_TIMEZONE", "Asia/Kolkata"))
+
     media_dir: Path = field(default_factory=lambda: Path(os.getenv("MEDIA_DIR", str(BASE_DIR / "media"))))
 
     @property

@@ -39,6 +39,10 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: FASHN_API_KEY
+        sync: false
+      - key: FAST_TRYON_DAILY_LIMIT
+        value: "5"
       - key: FACEBOOK_APP_ID
         sync: false
       - key: FACEBOOK_APP_SECRET
