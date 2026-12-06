@@ -1,7 +1,7 @@
 """
 Fast virtual try-on through a third-party API:
 - fal.ai (FAL_KEY), model FAL_TRYON_MODEL, default
-  fal-ai/flux-2-lora-gallery/virtual-tryon (fal-ai/fashn/tryon/v1.6 also works), or
+  fal-ai/fashn/tryon/v1.6 (fal-ai/flux-2-lora-gallery/virtual-tryon also works), or
 - FASHN directly (FASHN_API_KEY, https://docs.fashn.ai).
 
 run_tryon() submits a job and polls until it finishes. Images go in as
