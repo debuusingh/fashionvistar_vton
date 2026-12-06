@@ -18,12 +18,19 @@ Hostinger its `.htaccess` blocks it from being served. See `api/README.md` for s
 
 ### Changing the website without touching the backends
 
-The website is only the files in the repo root: `index.html`, `css/`, `js/`, `upload.php`
-and `.htaccess`. They can change as often as you like. The backends don't need to change
+The website is only the files in the repo root: `index.html`, `product.html`, `css/`, `js/`,
+`upload.php` and `.htaccess`. They can change as often as you like. The backends don't need to change
 or be redeployed when they do:
 
-- Look and layout: `index.html` and `css/theme.css` (colours and fonts are at the top).
-- Page behaviour: `js/app.js` (catalog, try-on) and `js/auth.js` (sign-in, Pro box).
+- Pages: `index.html` (home: outfit grid and the customer's photo) and `product.html`
+  (product page: try-on, offers, details, returns, pair-with). Every product opens at
+  `product.html?id=<product_id>`.
+- Look: `css/theme.css` (colours and fonts at the top) and `css/product.css`.
+- Behaviour: `js/app.js` (home), `js/product.js` (product page), `js/shared.js` (header,
+  wishlist, cards, photo, try-on call) and `js/auth.js` (sign-in, Pro box).
+- Text that is the same on every product page (offers, return policy): `js/content.js`.
+- Product details (fit, fabric, pattern, sustainable, material & care, description) come
+  from the `product_details` table, one optional row per `product_id`.
 - Settings: `js/config.js` (API address) and the constants at the top of `upload.php`
   (API address, PC try-on URL, sign-in required).
 - The website only talks to the backends through their HTTP endpoints (`/products`,

@@ -33,9 +33,19 @@ class Product(BaseModel):
     affiliate_redirect_url: str | None
 
 
+class ProductDetails(BaseModel):
+    description: str | None = None
+    fit: str | None = None
+    fabric: str | None = None
+    pattern: str | None = None
+    sustainable: str | None = None
+    material_care: str | None = None
+
+
 class ProductDetail(Product):
     brand_slug: str
     images: list[str]
+    details: ProductDetails = ProductDetails()
     product_url: str | None
     scraped_at: datetime | None
     created_at: datetime | None

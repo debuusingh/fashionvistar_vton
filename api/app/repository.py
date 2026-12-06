@@ -189,12 +189,26 @@ def get_product(product_id: str, base: str) -> dict | None:
             (product_id,),
         )
         images = [absolute_media_url(r["image_url"], base) for r in cur.fetchall()]
+        cur.execute(
+            "SELECT description, fit, fabric, pattern, sustainable, material_care "
+            "FROM product_details WHERE product_id = %s",
+            (product_id,),
+        )
+        extra = cur.fetchone() or {}
 
     result = format_product(row, base)
     result.update(
         {
             "brand_slug": row["brand_slug"],
             "images": images,
+            "details": {k: (str(v).strip() or None) if v is not None else None for k, v in {
+                "description": extra.get("description"),
+                "fit": extra.get("fit"),
+                "fabric": extra.get("fabric"),
+                "pattern": extra.get("pattern"),
+                "sustainable": extra.get("sustainable"),
+                "material_care": extra.get("material_care"),
+            }.items()},
             "product_url": row["product_url"],
             "scraped_at": row["scraped_at"],
             "created_at": row["created_at"],

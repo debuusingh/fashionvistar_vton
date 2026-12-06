@@ -1,8 +1,3 @@
-
-
-
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -17,194 +12,57 @@
     <link rel="stylesheet" href="css/new.css">
     <link rel="stylesheet" href="css/theme.css">
 </head>
-<body>
+<body class="page-home">
 
-    <!-- ── Top bar ── -->
-    <header class="topbar">
-        <a class="brand" href="./">Fashion<span>Vistar</span></a>
-        <div class="topbar-actions">
-            <div class="account-bar" id="accountBox"></div>
-    <button class="wishlist-fab" onclick="openDrawer()" aria-label="Open wishlist">
-        <svg viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round"
-                d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78
-                7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-        </svg>
-        <span class="wl-label">Wishlist</span>
-        <span class="wl-badge" id="wishlistCount">0</span>
-    </button>
-        </div>
-    </header>
-
-    <!-- ── Wishlist Drawer ── -->
-    <div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
-    <div class="drawer" id="wishlistDrawer">
-        <div class="drawer-header">
-            <h2>My Wishlist</h2>
-            <button class="drawer-close" onclick="closeDrawer()">&#x2715;</button>
-        </div>
-        <div id="wishlistItems">
-            <div class="empty-wishlist">
-                <svg viewBox="0 0 24 24" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round"
-                        d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312
-                        2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0
-                        7.22 9 12 9 12s9-4.78 9-12Z"/>
-                </svg>
-                <p>No items saved yet.<br>Tap the heart on any outfit!</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Main App ── -->
-    <div class="container">
+    <main class="container">
 
         <div class="header">
             <p class="eyebrow">AI virtual try-on</p>
             <h1>See it on you before you buy</h1>
-            <p>Pick an outfit, use our model or upload your own photo, and get your look in seconds.</p>
+            <p>Add your photo once, then open any outfit to see how it looks on you.</p>
         </div>
 
-        <!-- Gender Toggle -->
+        <!-- Men / Women -->
         <div class="toggle-wrapper">
-            <div class="toggle-container" onclick="toggleGender()">
+            <div class="toggle-container" onclick="toggleGender()" role="tablist" aria-label="Shop for">
                 <div id="toggleSlider" class="toggle-slider"></div>
-                <div id="textMan"   class="toggle-text active">Men</div>
-                <div id="textWomen" class="toggle-text">Women</div>
+                <div id="textMan"   class="toggle-text active" role="tab">Men</div>
+                <div id="textWomen" class="toggle-text" role="tab">Women</div>
             </div>
         </div>
 
-        <!-- Preview Box -->
-        <div class="preview-box">
-            <img id="userImage" alt="Try-on preview" width="300">
-            <input type="file" id="photoInput" hidden>
-
-            <!-- Loader -->
-            <div id="loaderBox" class="loader-box">
-                <div class="loader-top">
-                    <h2 id="statusText">Preparing your outfit...</h2>
-                    <div class="progress-bar">
-                        <div id="progressFill" class="progress-fill"></div>
-                    </div>
-                </div>
-                <div class="slides-container">
-                    <div class="slide active">
-                        <h3>PROBLEM: SIZE NOT FIT</h3>
-                        <p>Shirt looks good online<br>But when it comes,<br><b>size is tight or loose</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR SOLUTION</h3>
-                        <p>Upload your photo<br>FashionVistar shows<br><b>how shirt fits on YOU</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>PROBLEM: RETURN TAKES TIME</h3>
-                        <p>Wrong size comes<br>You return item<br>Wait many days.</p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR SAVES TIME</h3>
-                        <p>See fitting first<br>On FashionVistar<br><b>Buy correct size once</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>PROBLEM: MODEL BODY DIFFERENT</h3>
-                        <p>Model body is different<br>Your body is different<br>Shirt looks different.</p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR SHOWS YOUR LOOK</h3>
-                        <p>Not model photo<br>FashionVistar shows<br><b>shirt on your body</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>PROBLEM: BUYING IS GUESS</h3>
-                        <p>You guess size<br>Guess fitting<br>Hope it looks good.</p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR REMOVES GUESS</h3>
-                        <p>See preview first<br>On FashionVistar<br><b>Then buy with confidence</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>PROBLEM: STYLE NOT SUIT</h3>
-                        <p>Shirt fits well<br>But style not good<br>On your face.</p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR SHOWS STYLE</h3>
-                        <p>Try many shirts<br>On FashionVistar<br><b>Choose best style</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>PROBLEM: MONEY WASTE</h3>
-                        <p>Wrong clothes buy<br>Return again<br>Money and time waste.</p>
-                    </div>
-                    <div class="slide">
-                        <h3>FASHIONVISTAR SAVES MONEY</h3>
-                        <p>See before buying<br>On FashionVistar<br><b>Less wrong purchase</b></p>
-                    </div>
-                    <div class="slide">
-                        <h3>ALMOST READY</h3>
-                        <p>FashionVistar is<br>creating your look<br>Please wait...</p>
-                    </div>
-                </div>
+        <!-- Customer photo -->
+        <section class="photo-panel" aria-label="Your photo">
+            <div class="preview-box" id="previewBox" tabindex="0" role="button" aria-label="Upload your photo">
+                <img id="userImage" alt="Your try-on photo">
+                <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden>
             </div>
-        </div>
+            <div class="photo-panel-text">
+                <p class="photo-status" id="photoStatus">Showing our model. Upload your own photo for a real look.</p>
+                <div class="photo-actions">
+                    <button type="button" class="pill-btn" id="uploadBtn">Upload your photo</button>
+                    <button type="button" class="link-btn" id="useModelBtn" hidden>Use our model instead</button>
+                </div>
+                <p class="photo-tip">Tip: a front-facing, full-length photo in good light works best.</p>
+            </div>
+        </section>
 
-        <!-- Men's Card Grid -->
-        <div id="menGrid" class="shirts-section">
-            <div class="shirts-title">Select Men's Shirt</div>
+        <!-- Outfit grids -->
+        <section id="menGrid" class="shirts-section">
+            <div class="shirts-title">Men's outfits</div>
             <div class="shirts-grid"></div>
-        </div>
-
-        <!-- Women's Card Grid -->
-        <div id="womenGrid" class="shirts-section" style="display:none;">
-            <div class="shirts-title">Select Women's Outfit</div>
+        </section>
+        <section id="womenGrid" class="shirts-section" style="display:none;">
+            <div class="shirts-title">Women's outfits</div>
             <div class="shirts-grid"></div>
-        </div>
+        </section>
 
-        <!-- Generate Button -->
-        <button id="generateBtn" onclick="generateTryOn()">
-            Generate Virtual Try-On
-        </button>
         <p class="quota-text" id="quotaText"></p>
-
-    </div>
-
-    <!-- ── Sign-in ── -->
-    <div class="fv-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-        <div class="fv-modal-card">
-            <button class="fv-modal-close" data-close="authModal" aria-label="Close">&#x2715;</button>
-            <h2 id="authTitle">Sign in</h2>
-            <p class="fv-modal-sub" id="authMessage">Sign in to try outfits on.</p>
-            <div id="googleBox">
-                <div id="googleBtn" class="google-btn"></div>
-                <div class="fv-divider"><span>or</span></div>
-            </div>
-            <form id="authForm" autocomplete="on">
-                <label id="authNameRow" style="display:none">Name
-                    <input id="authName" type="text" maxlength="150" autocomplete="name">
-                </label>
-                <label>Email
-                    <input id="authEmail" type="email" required autocomplete="email">
-                </label>
-                <label>Password
-                    <input id="authPassword" type="password" required minlength="8" maxlength="72" autocomplete="current-password">
-                </label>
-                <p class="fv-error" id="authError" role="alert"></p>
-                <button type="submit" id="authSubmit" class="fv-primary">Sign in</button>
-            </form>
-            <p class="fv-switch" id="authSwitch"></p>
-        </div>
-    </div>
-
-    <!-- ── Pro prompt ── -->
-    <div class="fv-modal" id="proModal" role="dialog" aria-modal="true" aria-labelledby="proTitle">
-        <div class="fv-modal-card">
-            <button class="fv-modal-close" data-close="proModal" aria-label="Close">&#x2715;</button>
-            <h2 id="proTitle">Go Pro for unlimited fast try-ons</h2>
-            <p class="fv-modal-sub">You have used today's free fast try-ons, and our standard engine is busy right now.
-                Pro gives you unlimited fast try-ons, any time.</p>
-            <button id="proBtn" class="fv-primary">I want Pro</button>
-            <p id="proThanks" class="fv-thanks" style="display:none">Thanks! We'll let you know as soon as Pro is ready.
-                Your free fast try-ons reset tomorrow.</p>
-        </div>
-    </div>
+    </main>
 
     <script src="js/config.js"></script>
+    <script src="js/content.js"></script>
+    <script src="js/shared.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/app.js"></script>
 </body>
