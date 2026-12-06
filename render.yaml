@@ -39,6 +39,14 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: FASHN_API_KEY
+        sync: false
+      - key: FAL_KEY
+        sync: false
+      - key: FAL_TRYON_MODEL
+        value: fal-ai/flux-2-lora-gallery/virtual-tryon
+      - key: FAST_TRYON_DAILY_LIMIT
+        value: "5"
       - key: FACEBOOK_APP_ID
         sync: false
       - key: FACEBOOK_APP_SECRET

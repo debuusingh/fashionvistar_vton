@@ -151,3 +151,32 @@ CREATE TABLE IF NOT EXISTS otp_verifications (
     KEY idx_otp_phone (phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+
+-- ------------------------------------------------------------
+-- Try-on usage (customer capture + daily fast try-on allowance)
+-- ------------------------------------------------------------
+-- One row per user per day: how many fast (third-party API) try-ons were used.
+CREATE TABLE IF NOT EXISTS tryon_usage (
+    user_id     BIGINT NOT NULL,
+    usage_date  DATE NOT NULL,
+    fast_used   INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, usage_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every try-on a signed-in customer makes, whichever engine made it.
+CREATE TABLE IF NOT EXISTS tryon_log (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    user_id     BIGINT NOT NULL,
+    product_id  VARCHAR(64) NULL,
+    provider    VARCHAR(20) NOT NULL,
+    status      VARCHAR(20) NOT NULL,
+    detail      VARCHAR(255) NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_tryon_log_user (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Customers who tapped "Get Pro" (no payments yet).
+CREATE TABLE IF NOT EXISTS pro_interest (
+    user_id     BIGINT NOT NULL PRIMARY KEY,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

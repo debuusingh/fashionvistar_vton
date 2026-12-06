@@ -345,6 +345,7 @@ const ERROR_MESSAGES = {
     INPUT_DOWNLOAD_FAILED: "The outfit photo could not be loaded. Please try another outfit.",
     IMAGE_DOWNLOAD_FAILED: "The result was generated but could not be downloaded. Please try again.",
     NOT_AN_IMAGE: "The try-on server returned an invalid image. Please try again.",
+    SIGNIN_REQUIRED: "Please sign in to try outfits on.",
 };
 
 async function generateTryOn() {
@@ -357,6 +358,10 @@ async function generateTryOn() {
     const model = models[currentSection()];
     if (!file && !model) {
         alert(ERROR_MESSAGES.NO_IMAGE);
+        return;
+    }
+    const requireSignIn = !window.FV_CONFIG || window.FV_CONFIG.REQUIRE_SIGNIN_FOR_TRYON !== false;
+    if (requireSignIn && window.FVAuth && !(await FVAuth.requireSignIn("Sign in to try outfits on. It's free."))) {
         return;
     }
 
@@ -373,6 +378,8 @@ async function generateTryOn() {
     }
     form.append("product_id", selectedProduct.product_id);
     form.append("gender", isWomen ? "female" : "male");
+    const token = window.FVAuth ? await FVAuth.getToken() : null;
+    if (token) form.append("access_token", token);
 
     try {
         const response = await fetch("upload.php", { method: "POST", body: form });
@@ -386,6 +393,16 @@ async function generateTryOn() {
             throw new Error("Unexpected server response.");
         }
 
+        if (window.FVAuth && result.fast_remaining != null) FVAuth.refreshQuota();
+        if (result.error === "PRO_REQUIRED") {
+            if (window.FVAuth) FVAuth.showPro();
+            return;
+        }
+        if (result.error === "SIGNIN_REQUIRED" && window.FVAuth) {
+            await FVAuth.signOut();
+            FVAuth.requireSignIn("Your session ended. Please sign in again.");
+            return;
+        }
         if (!result.success || !result.image_url) {
             throw new Error(ERROR_MESSAGES[result.error] || result.error || "Generation failed.");
         }

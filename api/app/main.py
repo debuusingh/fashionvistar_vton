@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__
 from app.config import settings
 from app.db import get_db
-from app.routers import affiliate, auth, catalog
+from app.routers import affiliate, auth, catalog, tryon
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("fashionvistar")
@@ -73,6 +73,7 @@ app.add_middleware(
 app.include_router(catalog.router)
 app.include_router(auth.router)
 app.include_router(affiliate.router)
+app.include_router(tryon.router)
 
 # Product and model photos that live with the API (paths stored in the DB
 # like "products/men/shirt1.jpg" are served from here).
