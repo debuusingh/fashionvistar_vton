@@ -9,6 +9,7 @@ import pymysql
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, EmailStr, Field
 
+from app.config import settings
 from app.db import get_db
 from app.services.security import (
     hash_password, verify_password,
@@ -84,6 +85,19 @@ def user_to_dict(row: dict) -> dict:
         "phone": row["phone"],
         "avatar_url": row["avatar_url"],
         "created_at": row["created_at"],
+    }
+
+
+# ============================================================
+# GET /auth/config  (public settings the website needs for sign-in)
+# ============================================================
+@router.get("/auth/config")
+def auth_config():
+    # The Google client ID is public by design (it appears in every Google
+    # sign-in page). Serving it here means it is set in one place: Render.
+    return {
+        "google_client_id": settings.google_client_id or None,
+        "facebook_app_id": settings.facebook_app_id or None,
     }
 
 

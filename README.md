@@ -16,6 +16,26 @@ https://lustiness-patriarch-figure.ngrok-free.dev
 Hostinger web hosting runs PHP only, so the `api/` folder must be deployed on Render; on
 Hostinger its `.htaccess` blocks it from being served. See `api/README.md` for setup.
 
+### Changing the website without touching the backends
+
+The website is only the files in the repo root: `index.html`, `css/`, `js/`, `upload.php`
+and `.htaccess`. They can change as often as you like. The backends don't need to change
+or be redeployed when they do:
+
+- Look and layout: `index.html` and `css/theme.css` (colours and fonts are at the top).
+- Page behaviour: `js/app.js` (catalog, try-on) and `js/auth.js` (sign-in, Pro box).
+- Settings: `js/config.js` (API address) and the constants at the top of `upload.php`
+  (API address, PC try-on URL, sign-in required).
+- The website only talks to the backends through their HTTP endpoints (`/products`,
+  `/tryon-models`, `/auth/*`, `/tryon/*` on Render, and `/tryon` on the PC), so as long as
+  those stay the same, either side can change on its own.
+
+`api/` (Render) and `backend/` (PC) are separate programs with their own deploys. Both
+folders have an `.htaccess` that stops Hostinger from serving them.
+
+Google sign-in reads its client ID from the API (`GOOGLE_CLIENT_ID` on Render), so it only
+has to be set there.
+
 ## How the site gets its catalog
 
 Every product and model photo on the home page comes from the API in `api/`, which reads them from the
@@ -24,7 +44,7 @@ MySQL database. Nothing is hardcoded in `js/app.js`. **If the API is not deploye
 
 - `js/config.js` and `upload.php` hold the API address (`API_BASE`). Change both if the
   Render URL is different.
-- The page calls `GET /products?category=men|women&tryon=true&sort=featured` for the outfit
+- The page calls `GET /products?gender=men|women&has_image=true&sort=featured` for the outfit
   grids and `GET /tryon-models` for the default person photo.
 - `upload.php` receives a `product_id` (and a `model_id` when the user did not upload a
   photo), looks both up in the API, downloads the photos and sends them to the try-on

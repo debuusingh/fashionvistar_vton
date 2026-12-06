@@ -4,25 +4,37 @@
 
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>FashionVistar</title>
+    <meta charset="utf-8">
+    <title>FashionVistar | Try clothes on before you buy</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="See how an outfit looks on you before you buy it. AI virtual try-on by FashionVistar.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/new.css">
+    <link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
 
-    <!-- ── Wishlist FAB ── -->
-    <button class="wishlist-fab" onclick="openDrawer()">
+    <!-- ── Top bar ── -->
+    <header class="topbar">
+        <a class="brand" href="./">Fashion<span>Vistar</span></a>
+        <div class="topbar-actions">
+            <div class="account-bar" id="accountBox"></div>
+    <button class="wishlist-fab" onclick="openDrawer()" aria-label="Open wishlist">
         <svg viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round"
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78
                 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
         </svg>
-        Wishlist
+        <span class="wl-label">Wishlist</span>
         <span class="wl-badge" id="wishlistCount">0</span>
     </button>
+        </div>
+    </header>
 
     <!-- ── Wishlist Drawer ── -->
     <div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
@@ -47,18 +59,17 @@
     <!-- ── Main App ── -->
     <div class="container">
 
-        <div class="account-bar" id="accountBox"></div>
-
         <div class="header">
-            <h1>FashionVistar</h1>
-            <p>AI Powered Virtual Try-On</p>
+            <p class="eyebrow">AI virtual try-on</p>
+            <h1>See it on you before you buy</h1>
+            <p>Pick an outfit, use our model or upload your own photo, and get your look in seconds.</p>
         </div>
 
         <!-- Gender Toggle -->
         <div class="toggle-wrapper">
             <div class="toggle-container" onclick="toggleGender()">
                 <div id="toggleSlider" class="toggle-slider"></div>
-                <div id="textMan"   class="toggle-text active">Man</div>
+                <div id="textMan"   class="toggle-text active">Men</div>
                 <div id="textWomen" class="toggle-text">Women</div>
             </div>
         </div>
