@@ -133,7 +133,7 @@ def test_fal_client_queues_and_polls(monkeypatch):
 
     class S:
         def post(self, url, json, headers, timeout):
-            assert url == "https://queue.fal.run/fal-ai/flux-2-lora-gallery/virtual-tryon"
+            assert url == "https://queue.fal.run/fal-ai/fashn/tryon/v1.6"
             assert headers["Authorization"] == "Key fk"
             seen["body"] = json
             return R(200, {"request_id": "r1", "status_url": "https://queue.fal.run/s/r1",
@@ -148,7 +148,16 @@ def test_fal_client_queues_and_polls(monkeypatch):
     try:
         assert fashn.is_enabled()
         assert fashn.run_tryon("https://m", "https://g", session=S()) == "https://v3b.fal.media/files/out.jpg"
-        assert seen["body"]["image_urls"] == ["https://m", "https://g"]  # person first, then garment
-        assert seen["body"]["prompt"]
+        assert seen["body"]["model_image"] == "https://m"
+        assert seen["body"]["garment_image"] == "https://g"
+        assert seen["body"]["category"] == "auto"
+        # The FLUX LoRA model takes [person, garment] and a prompt instead
+        old = settings.fal_tryon_model
+        object.__setattr__(settings, "fal_tryon_model", "fal-ai/flux-2-lora-gallery/virtual-tryon")
+        try:
+            body = fashn._fal_body("https://m", "https://g")
+        finally:
+            object.__setattr__(settings, "fal_tryon_model", old)
+        assert body["image_urls"] == ["https://m", "https://g"] and body["prompt"]
     finally:
         object.__setattr__(settings, "fal_key", "")
