@@ -163,3 +163,15 @@ def test_facebook_login_requires_token_for_our_app(client, monkeypatch):
     assert r.status_code == 200
     me = client.get("/users/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).json()
     assert me["email"] == "fb@example.com"
+
+
+def test_auth_config_exposes_public_ids_only(client):
+    from app.config import settings
+    old = settings.google_client_id
+    object.__setattr__(settings, "google_client_id", "abc.apps.googleusercontent.com")
+    try:
+        body = client.get("/auth/config").json()
+    finally:
+        object.__setattr__(settings, "google_client_id", old)
+    assert body["google_client_id"] == "abc.apps.googleusercontent.com"
+    assert set(body) == {"google_client_id", "facebook_app_id"}

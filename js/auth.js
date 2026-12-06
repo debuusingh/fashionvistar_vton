@@ -154,23 +154,42 @@
         if (token) { try { await call("/pro/interest", { method: "POST", token }); } catch (e) { /* ignore */ } }
     }
 
-    function initGoogle() {
-        if (!CFG.GOOGLE_CLIENT_ID) { $("googleBox").style.display = "none"; return; }
+    // The Google client ID comes from js/config.js if set there, otherwise
+    // from the API (GOOGLE_CLIENT_ID on Render), so it only needs setting once.
+    async function googleClientId() {
+        if (CFG.GOOGLE_CLIENT_ID) return CFG.GOOGLE_CLIENT_ID;
+        try { return (await call("/auth/config")).google_client_id || ""; } catch (e) { return ""; }
+    }
+
+    async function initGoogle() {
+        $("googleBox").style.display = "none";
+        const clientId = await googleClientId();
+        if (!clientId) {
+            console.warn("Google sign-in is off: set GOOGLE_CLIENT_ID on Render (or in js/config.js).");
+            return;
+        }
         const s = document.createElement("script");
         s.src = "https://accounts.google.com/gsi/client";
         s.async = true;
+        s.onerror = () => console.warn("Could not load Google sign-in.");
         s.onload = () => {
             google.accounts.id.initialize({
-                client_id: CFG.GOOGLE_CLIENT_ID,
+                client_id: clientId,
                 callback: async resp => {
+                    $("authError").textContent = "";
                     try {
                         await finishLogin(await call("/auth/google", { method: "POST", body: { id_token: resp.credential } }));
                     } catch (e) {
-                        $("authError").textContent = e.message;
+                        console.error("Google sign-in failed:", e.message);
+                        $("authError").textContent = "Google sign-in failed. Please try email instead.";
                     }
                 },
             });
-            google.accounts.id.renderButton($("googleBtn"), { theme: "outline", size: "large", width: 280, text: "continue_with" });
+            const width = 300;
+            google.accounts.id.renderButton($("googleBtn"), {
+                theme: "outline", size: "large", shape: "pill", width, text: "continue_with",
+            });
+            $("googleBox").style.display = "";
         };
         document.head.appendChild(s);
     }

@@ -35,7 +35,9 @@ function esc(value) {
     }[c]));
 }
 
-const rupees = n => "₹" + Math.round(n).toLocaleString("en-IN");
+// "\u20B9" is the rupee sign. Written as an escape so it shows correctly even if
+// the server sends this file without a UTF-8 charset.
+const rupees = n => "\u20B9" + Math.round(n).toLocaleString("en-IN");
 
 async function apiGet(path, params = {}) {
     if (!API_BASE) throw new Error("API_BASE is not set in js/config.js");

@@ -1,6 +1,6 @@
 <?php
 ini_set('max_execution_time', 300);
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 // FastAPI try-on endpoint on the PC (exposed through ngrok)
 const BACKEND_URL = "https://lustiness-patriarch-figure.ngrok-free.dev/tryon";

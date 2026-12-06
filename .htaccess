@@ -1,0 +1,11 @@
+# Hostinger (Apache) settings for the website.
+# Send every text file as UTF-8 so symbols like the rupee sign show correctly.
+AddDefaultCharset UTF-8
+AddCharset UTF-8 .html .js .css .json .php
+
+# Don't cache the page and its scripts for long, so new versions show up right away.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|css)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

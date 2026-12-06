@@ -1,0 +1,2 @@
+# The try-on backend runs on the PC, not on Hostinger. Never serve these files.
+Require all denied
