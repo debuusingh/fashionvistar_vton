@@ -189,3 +189,19 @@ def test_hide_demo_products(client, db_cursor):
         assert client.get("/products").json()["pagination"]["total"] == 50
     finally:
         db_cursor.execute("UPDATE products SET is_active = 1 WHERE product_id LIKE 'FV-%'")
+
+
+def test_product_detail_includes_optional_details(client, db_cursor):
+    body = client.get("/products/FV-W1").json()
+    assert body["details"] == {"description": None, "fit": None, "fabric": None,
+                               "pattern": None, "sustainable": None, "material_care": None}
+    db_cursor.execute(
+        "INSERT INTO product_details (product_id, fit, fabric, material_care) VALUES ('FV-W1', 'Relaxed', 'Cotton', '')"
+    )
+    db_cursor.connection.commit()
+    try:
+        d = client.get("/products/FV-W1").json()["details"]
+        assert d["fit"] == "Relaxed" and d["fabric"] == "Cotton" and d["material_care"] is None
+    finally:
+        db_cursor.execute("DELETE FROM product_details WHERE product_id = 'FV-W1'")
+        db_cursor.connection.commit()

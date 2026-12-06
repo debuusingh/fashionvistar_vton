@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>FashionVistar</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Try this outfit on with FashionVistar's AI virtual try-on.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/new.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <link rel="stylesheet" href="css/product.css">
+</head>
+<body class="page-pdp">
+
+    <main class="pdp-container">
+        <nav class="crumbs" aria-label="Breadcrumb">
+            <a href="index.html">Home</a><span aria-hidden="true">/</span>
+            <a href="index.html" id="crumbSection">Outfits</a><span aria-hidden="true">/</span>
+            <span id="crumbName">Loading...</span>
+        </nav>
+
+        <div id="pdpLoading" class="pdp-state"><span class="grid-spinner"></span> Loading outfit...</div>
+        <div id="pdpError" class="pdp-state" hidden></div>
+
+        <article class="pdp" id="pdp" hidden>
+            <!-- Left: try-on and photos -->
+            <section class="pdp-media" aria-label="Try-on and photos">
+                <div class="tryon-box">
+                    <div class="tryon-tabs" role="tablist">
+                        <button type="button" class="tryon-tab active" data-view="tryon" role="tab">Try it on</button>
+                        <button type="button" class="tryon-tab" data-view="product" role="tab">Product photos</button>
+                    </div>
+
+                    <div class="tryon-stage" id="tryonStage">
+                        <!-- Try-on view -->
+                        <div class="tryon-view" data-panel="tryon">
+                            <div class="tryon-pair">
+                                <figure class="tryon-person">
+                                    <img id="personImage" alt="Your photo">
+                                    <figcaption id="personCaption">Our model</figcaption>
+                                </figure>
+                                <figure class="tryon-garment">
+                                    <img id="garmentThumb" alt="" referrerpolicy="no-referrer">
+                                    <figcaption>This outfit</figcaption>
+                                </figure>
+                            </div>
+                            <figure class="tryon-result" id="resultBox" hidden>
+                                <img id="resultImage" alt="Your try-on result">
+                                <figcaption>Your look</figcaption>
+                            </figure>
+                            <div class="tryon-loading" id="tryonLoading" hidden>
+                                <div class="tryon-spinner"></div>
+                                <p id="tryonStatus">Preparing your look...</p>
+                                <div class="progress-bar"><div class="progress-fill" id="tryonProgress"></div></div>
+                            </div>
+                        </div>
+
+                        <!-- Product photos view -->
+                        <div class="gallery-view" data-panel="product" hidden>
+                            <img id="mainImage" alt="" referrerpolicy="no-referrer">
+                            <div class="thumbs" id="thumbs"></div>
+                        </div>
+                    </div>
+
+                    <div class="tryon-actions">
+                        <button type="button" class="tryon-generate" id="tryonBtn">
+                            <span class="sparkle" aria-hidden="true">&#10024;</span> Generate my try-on
+                        </button>
+                        <div class="tryon-sub">
+                            <button type="button" class="link-btn" id="changePhotoBtn">Upload your photo</button>
+                            <span aria-hidden="true">&middot;</span>
+                            <button type="button" class="link-btn" id="useModelBtn" hidden>Use our model</button>
+                            <button type="button" class="link-btn" id="downloadBtn" hidden>Save image</button>
+                        </div>
+                        <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden>
+                        <p class="quota-text" id="quotaText"></p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right: info -->
+            <section class="pdp-info" aria-label="Product information">
+                <p class="pdp-brand" id="pdpBrand"></p>
+                <h1 class="pdp-title" id="pdpTitle"></h1>
+                <div class="pdp-rating" id="pdpRating" hidden></div>
+
+                <div class="pdp-price">
+                    <span class="pdp-price-now" id="priceNow"></span>
+                    <span class="pdp-price-mrp" id="priceMrp"></span>
+                    <span class="pdp-price-off" id="priceOff"></span>
+                </div>
+                <p class="pdp-tax">Inclusive of all taxes</p>
+
+                <div class="pdp-sizes" id="sizeBlock" hidden>
+                    <div class="pdp-label-row"><span class="pdp-label">Select size</span></div>
+                    <div class="size-list" id="sizeList" role="radiogroup" aria-label="Size"></div>
+                </div>
+
+                <div class="pdp-cta">
+                    <a class="btn-primary" id="buyBtn" target="_blank" rel="noopener sponsored" hidden>Buy now</a>
+                    <button type="button" class="btn-outline" id="wishBtn"></button>
+                    <button type="button" class="btn-icon" id="shareBtn" aria-label="Share">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+                        <span>Share</span>
+                    </button>
+                </div>
+
+                <!-- Offers -->
+                <section class="pdp-card" aria-labelledby="offersTitle">
+                    <h2 id="offersTitle">Offers for you</h2>
+                    <p class="best-price" id="bestPrice"></p>
+                    <ul class="offer-list" id="offerList"></ul>
+                </section>
+
+                <!-- Details -->
+                <section class="pdp-card" aria-labelledby="detailsTitle">
+                    <h2 id="detailsTitle">Product details</h2>
+                    <p class="pdp-desc" id="pdpDesc" hidden></p>
+                    <dl class="spec-list" id="specList"></dl>
+                </section>
+
+                <!-- Returns -->
+                <section class="pdp-card returns" aria-labelledby="returnsTitle">
+                    <div class="returns-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                    </div>
+                    <div>
+                        <h2 id="returnsTitle"></h2>
+                        <ul id="returnsList"></ul>
+                    </div>
+                </section>
+            </section>
+        </article>
+
+        <!-- Pair it with -->
+        <section class="pair-section" id="pairSection" hidden>
+            <div class="section-head">
+                <h2>Pair it with</h2>
+                <a href="index.html" class="link-btn">See all</a>
+            </div>
+            <div class="pair-row" id="pairRow"></div>
+        </section>
+    </main>
+
+    <script src="js/config.js"></script>
+    <script src="js/content.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/product.js"></script>
+</body>
+</html>

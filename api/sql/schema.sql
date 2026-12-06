@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS products (
     KEY idx_products_price (price)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Optional extra information shown on the product page. Every column may be empty.
+CREATE TABLE IF NOT EXISTS product_details (
+    product_id     VARCHAR(64) NOT NULL PRIMARY KEY,
+    description    TEXT NULL,
+    fit            VARCHAR(255) NULL,
+    fabric         VARCHAR(255) NULL,
+    pattern        VARCHAR(255) NULL,
+    sustainable    VARCHAR(255) NULL,
+    material_care  TEXT NULL,
+    updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- image_url is either absolute (https://...) or a path under the API's
 -- /media folder (e.g. "products/men/shirt1.jpg"); the API turns relative
 -- paths into absolute URLs in its responses.
